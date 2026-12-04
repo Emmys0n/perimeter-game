@@ -8,5 +8,6 @@
 /UnityClient/*.sln*
 /Server/bin/
 /Server/obj/
+/Server/App_Data/
 /Build/
 /.local/

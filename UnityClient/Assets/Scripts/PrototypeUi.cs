@@ -49,7 +49,7 @@ namespace Perimeter
             return text;
         }
 
-        public void Button(RectTransform box, UnityAction onClick)
+        public Button Button(RectTransform box, UnityAction onClick)
         {
             var image = box.GetComponent<Image>();
             image.raycastTarget = true;
@@ -63,6 +63,7 @@ namespace Perimeter
             colors.fadeDuration = 0.08f;
             button.colors = colors;
             button.onClick.AddListener(onClick);
+            return button;
         }
     }
 }

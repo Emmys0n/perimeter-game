@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Perimeter
@@ -7,6 +8,14 @@ namespace Perimeter
     {
         private void Awake()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (new Uri(Application.absoluteURL).Query != "?prototype=1")
+            {
+                var api = new UnityLobbyApi(Application.absoluteURL);
+                gameObject.AddComponent<LobbyScreen>().Initialize(new LobbyController(api, api));
+                return;
+            }
+#endif
             GetComponent<PrototypeScreen>().Initialize(new UnityBoardCatalog(), GetComponent<WebProbe>());
         }
     }

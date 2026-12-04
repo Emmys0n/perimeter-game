@@ -15,7 +15,7 @@ static class ProbeSocket
         }
 
         if (context.Request.Headers.TryGetValue("Origin", out var origins)
-            && (origins.Count != 1 || !IsSameOrigin(context.Request, origins[0])))
+            && (origins.Count != 1 || !RequestOrigin.Matches(context.Request, origins[0])))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -33,13 +33,6 @@ static class ProbeSocket
         {
             loggerFactory.CreateLogger("ProbeSocket").LogDebug(exception, "WebSocket disconnected");
         }
-    }
-
-    private static bool IsSameOrigin(HttpRequest request, string? origin)
-    {
-        return Uri.TryCreate(origin, UriKind.Absolute, out var uri)
-            && string.Equals(uri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(uri.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task ExchangeAsync(WebSocket socket, CancellationToken cancellation)

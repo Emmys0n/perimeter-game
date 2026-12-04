@@ -83,6 +83,8 @@ jobs:
 
           package="$RUNNER_TEMP/perimeter-release/perimeter-$GITHUB_SHA.tar.gz"
           [[ -s "$package" ]]
+          checksum=$(sha256sum < "$package")
+          checksum=${checksum%% *}
           umask 077
           credentials=$(mktemp -d "$RUNNER_TEMP/perimeter-ssh.XXXXXXXX")
           trap 'rm -rf -- "$credentials"' EXIT
@@ -94,4 +96,4 @@ jobs:
             -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 \
             -o ClearAllForwardings=yes -o StrictHostKeyChecking=yes \
             -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$credentials/known_hosts" \
-            "$SSH_USER@$SSH_HOST" perimeter-release "$GITHUB_SHA" < "$package"
+            "$SSH_USER@$SSH_HOST" perimeter-release "$GITHUB_SHA" "$checksum" < "$package"

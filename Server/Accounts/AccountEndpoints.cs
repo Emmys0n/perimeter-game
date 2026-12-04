@@ -23,6 +23,7 @@ internal static class AccountEndpoints
         builder.Services.Configure<PasswordHasherOptions>(options => options.IterationCount = 220_000);
         builder.Services.AddSingleton<IPasswordHasher<string>, PasswordHasher<string>>();
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<PerimeterDatabase>();
         builder.Services.AddSingleton<IAccountStore, SqliteAccountStore>();
         builder.Services.AddSingleton<AccountService>();
         builder.Services.AddRateLimiter(options =>
@@ -77,7 +78,7 @@ internal static class AccountEndpoints
         accounts.MapPost("/login", (Credentials credentials, HttpContext context, AccountService service) =>
             SignIn(context, service.Login(credentials))).RequireRateLimiting(CredentialRateLimit);
         accounts.MapGet("/session", (HttpContext context, AccountService service) =>
-            service.FindSession(SessionToken(context)) is { } account ? Results.Ok(account) : Unauthorized())
+            service.FindSession(SessionToken(context)) is { } account ? Results.Ok(new { account.Login }) : Unauthorized())
             .RequireRateLimiting(SessionRateLimit);
         accounts.MapPost("/logout", (HttpContext context, AccountService service) =>
         {
@@ -106,7 +107,7 @@ internal static class AccountEndpoints
         var cookie = CookieSettings(context.Request);
         cookie.Expires = result.Session.ExpiresAt;
         context.Response.Cookies.Append(SessionCookie, result.Session.Token, cookie);
-        return Results.Ok(result.Account);
+        return Results.Ok(new { result.Login });
     }
 
     private static CookieOptions CookieSettings(HttpRequest request) => new()
@@ -118,7 +119,7 @@ internal static class AccountEndpoints
         IsEssential = true
     };
 
-    private static string? SessionToken(HttpContext context) => context.Request.Cookies[SessionCookie];
-    private static IResult Unauthorized() => Error("unauthenticated", StatusCodes.Status401Unauthorized);
+    internal static string? SessionToken(HttpContext context) => context.Request.Cookies[SessionCookie];
+    internal static IResult Unauthorized() => Error("unauthenticated", StatusCodes.Status401Unauthorized);
     private static IResult Error(string code, int status) => Results.Json(new { code }, statusCode: status);
 }

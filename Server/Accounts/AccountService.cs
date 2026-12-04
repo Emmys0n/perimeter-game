@@ -21,7 +21,7 @@ internal sealed class AccountService(IAccountStore store, IPasswordHasher<string
         var session = NewSession(now);
         var passwordHash = passwords.HashPassword(login, credentials.Password!);
         return store.TryRegister(login, LoginKey(login), passwordHash, session, now.ToUnixTimeMilliseconds())
-            ? new SignInResult(new CurrentAccount(login), session)
+            ? new SignInResult(login, session)
             : new SignInResult(Error: "login_taken");
     }
 
@@ -41,7 +41,7 @@ internal sealed class AccountService(IAccountStore store, IPasswordHasher<string
         var rehash = verification == PasswordVerificationResult.SuccessRehashNeeded
             ? passwords.HashPassword(account.Login, credentials.Password!) : null;
         store.StartSession(account.Id, session, now.ToUnixTimeMilliseconds(), rehash);
-        return new SignInResult(new CurrentAccount(account.Login), session);
+        return new SignInResult(account.Login, session);
     }
 
     public CurrentAccount? FindSession(string? token) => ValidToken(token)
@@ -90,4 +90,4 @@ internal sealed class AccountService(IAccountStore store, IPasswordHasher<string
 }
 
 internal sealed record Credentials(string? Login, string? Password);
-internal sealed record SignInResult(CurrentAccount? Account = null, SessionTicket? Session = null, string? Error = null);
+internal sealed record SignInResult(string? Login = null, SessionTicket? Session = null, string? Error = null);

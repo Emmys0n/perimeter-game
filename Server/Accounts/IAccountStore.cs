@@ -11,7 +11,7 @@ internal interface IAccountStore
 }
 
 internal sealed record StoredAccount(long Id, string Login, string PasswordHash);
-internal sealed record CurrentAccount(string Login);
+internal sealed record CurrentAccount(long Id, string Login);
 internal sealed record OnlinePlayer(string Login, string Status);
 internal sealed record OnlineSnapshot(OnlinePlayer[] Players)
 {

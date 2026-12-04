@@ -65,5 +65,26 @@ namespace Perimeter
             button.onClick.AddListener(onClick);
             return button;
         }
+
+        public InputField Field(Transform parent, string name, float x, float y, float width, float height,
+            Color background, Color ink, int limit, bool password = false, string initial = null, string placeholder = null)
+        {
+            var field = Panel(parent, name, x, y, width, height, background);
+            var image = field.GetComponent<Image>();
+            image.raycastTarget = true;
+            var value = Label(field, "", 12, 0, width - 24, height, 17, ink);
+            value.verticalOverflow = VerticalWrapMode.Truncate;
+            value.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var input = field.gameObject.AddComponent<InputField>();
+            input.targetGraphic = image;
+            input.textComponent = value;
+            input.contentType = password ? InputField.ContentType.Password : InputField.ContentType.Standard;
+            input.asteriskChar = '•';
+            input.characterLimit = limit;
+            input.text = initial ?? "";
+            if (!string.IsNullOrEmpty(placeholder))
+                input.placeholder = Label(field, placeholder, 12, 0, width - 24, height, 15, Hex("#A8B4B5"));
+            return input;
+        }
     }
 }

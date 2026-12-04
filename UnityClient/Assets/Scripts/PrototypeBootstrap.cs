@@ -12,7 +12,7 @@ namespace Perimeter
             if (new Uri(Application.absoluteURL).Query != "?prototype=1")
             {
                 var api = new UnityLobbyApi(Application.absoluteURL);
-                gameObject.AddComponent<LobbyScreen>().Initialize(new LobbyController(api, api));
+                gameObject.AddComponent<LobbyScreen>().Initialize(new LobbyController(api, api), new RoomController(api));
                 return;
             }
 #endif

@@ -22,6 +22,8 @@ namespace Perimeter
         private static readonly Color Coral = Hex("#F4AC99");
 
         private LobbyController controller;
+        private RoomController rooms;
+        private RoomScreen roomScreen;
         private PrototypeUi ui;
         private RectTransform canvas;
         private RectTransform pageRoot;
@@ -45,12 +47,20 @@ namespace Perimeter
         private OnlineUserData[] renderedPlayers;
         private float nextHeartbeat;
         private bool heartbeatRunning;
+        private bool joinOpen;
+        private InputField roomCode;
+        private Button createRoom;
+        private Button showJoin;
+        private Button joinRoom;
+        private Text roomError;
 
-        internal void Initialize(LobbyController lobby)
+        internal void Initialize(LobbyController lobby, RoomController roomController)
         {
             Application.runInBackground = true;
             controller = lobby;
+            rooms = roomController;
             ui = new PrototypeUi();
+            roomScreen = new RoomScreen(ui, rooms, command => StartCoroutine(rooms.Execute(command)));
 
             var camera = new GameObject("Lobby Camera", typeof(Camera)).GetComponent<Camera>();
             camera.transform.SetParent(transform, false);
@@ -73,13 +83,21 @@ namespace Perimeter
                 events.transform.SetParent(transform, false);
             }
 
-            controller.Changed += Render;
+            controller.Changed += LobbyChanged;
+            rooms.Changed += Render;
             StartCoroutine(controller.Restore());
         }
 
         private void OnDestroy()
         {
-            if (controller != null) controller.Changed -= Render;
+            if (controller != null) controller.Changed -= LobbyChanged;
+            if (rooms != null) rooms.Changed -= Render;
+        }
+
+        private void LobbyChanged()
+        {
+            rooms.SetSession(controller.Login);
+            Render();
         }
 
         private void Update()
@@ -96,6 +114,7 @@ namespace Perimeter
         {
             heartbeatRunning = true;
             yield return controller.RefreshOnline();
+            yield return rooms.Refresh();
             nextHeartbeat = Time.unscaledTime + HeartbeatInterval;
             heartbeatRunning = false;
         }
@@ -130,6 +149,13 @@ namespace Perimeter
                         break;
                 }
             }
+
+            var showRoom = renderedPage == LobbyPage.Online && rooms.Current != null;
+            pageRoot.gameObject.SetActive(!showRoom);
+            if (showRoom)
+                roomScreen.Render(canvas, size);
+            else
+                roomScreen.Hide();
 
             if (renderedPage == LobbyPage.Guest) UpdateForm();
             if (renderedPage == LobbyPage.Online) UpdateDirectory();
@@ -185,22 +211,7 @@ namespace Perimeter
         }
 
         private InputField DrawInput(RectTransform card, string name, float y, bool password, string initial)
-        {
-            var field = ui.Panel(card, name, 24, y, 384, 46, Raised);
-            var background = field.GetComponent<Image>();
-            background.raycastTarget = true;
-            var value = ui.Label(field, "", 12, 0, 360, 46, 17, Ink);
-            value.verticalOverflow = VerticalWrapMode.Truncate;
-            value.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var input = field.gameObject.AddComponent<InputField>();
-            input.targetGraphic = background;
-            input.textComponent = value;
-            input.contentType = password ? InputField.ContentType.Password : InputField.ContentType.Standard;
-            input.asteriskChar = '•';
-            input.characterLimit = password ? 128 : 24;
-            input.text = initial ?? "";
-            return input;
-        }
+            => ui.Field(card, name, 24, y, 384, 46, Raised, Ink, password ? 128 : 24, password, initial);
 
         private void SubmitOnEnter(string value)
         {
@@ -232,13 +243,14 @@ namespace Perimeter
             var panel = ui.Panel(pageRoot, "Online directory", (size.x - panelWidth) / 2, 106, panelWidth, height, Panel);
             ui.Label(panel, "Игроки онлайн", 24, 16, 530, 46, 31, Ink, FontStyle.Bold);
             count = ui.Label(panel, "", 629, 22, 212, 32, 17, Mint, FontStyle.Bold, TextAnchor.MiddleRight);
-            message = ui.Label(panel, "", 24, 64, panelWidth - 48, 24, 14, Muted);
-            var headings = ui.Panel(panel, "Columns", 24, 104, panelWidth - 48, 38, Raised);
+            DrawRoomActions(panel);
+            message = ui.Label(panel, "", 24, 140, panelWidth - 48, 24, 14, Muted);
+            var headings = ui.Panel(panel, "Columns", 24, 172, panelWidth - 48, 38, Raised);
             ui.Label(headings, "Логин", 14, 0, 400, 38, 14, Muted, FontStyle.Bold);
             ui.Label(headings, "Статус", 550, 0, 235, 38, 14, Muted, FontStyle.Bold);
 
-            var listHeight = height - 164;
-            var viewport = ui.Panel(panel, "Online players", 24, 142, panelWidth - 48, listHeight, Panel);
+            var listHeight = height - 232;
+            var viewport = ui.Panel(panel, "Online players", 24, 210, panelWidth - 48, listHeight, Panel);
             viewport.GetComponent<Image>().raycastTarget = true;
             viewport.gameObject.AddComponent<RectMask2D>();
             rows = ui.Box(viewport, "Players", 0, 0, panelWidth - 48, listHeight);
@@ -251,8 +263,51 @@ namespace Perimeter
             renderedPlayers = null;
         }
 
+        private void DrawRoomActions(RectTransform panel)
+        {
+            var create = ui.Panel(panel, "Создать комнату", 24, 76, 172, 42, Amber);
+            ui.Label(create, "Создать комнату", 0, 0, 172, 42, 15, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
+            createRoom = ui.Button(create, () => StartCoroutine(rooms.Execute(new RoomCommand(RoomAction.Create))));
+
+            var join = ui.Panel(panel, "Войти по коду", 204, 76, 151, 42, Raised);
+            ui.Label(join, "Войти по коду", 0, 0, 151, 42, 15, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            showJoin = ui.Button(join, () =>
+            {
+                joinOpen = !joinOpen;
+                rooms.ClearError();
+                UpdateRoomActions();
+                if (joinOpen) roomCode.ActivateInputField();
+            });
+
+            roomCode = ui.Field(panel, "Код комнаты", 369, 76, 182, 42, Raised, Ink, 8, placeholder: "Код комнаты");
+            roomCode.onEndEdit.AddListener(_ =>
+            {
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) JoinRoom();
+            });
+            var submitCode = ui.Panel(panel, "Войти в комнату", 559, 76, 96, 42, Amber);
+            ui.Label(submitCode, "Войти", 0, 0, 96, 42, 15, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
+            joinRoom = ui.Button(submitCode, JoinRoom);
+            roomError = ui.Label(panel, "", 24, 118, 818, 22, 14, Coral);
+        }
+
+        private void JoinRoom() => StartCoroutine(rooms.Execute(new RoomCommand(RoomAction.Join, roomCode.text)));
+
+        private void UpdateRoomActions()
+        {
+            var enabled = rooms.Loaded && !rooms.Busy && !controller.Busy;
+            createRoom.interactable = showJoin.interactable = joinRoom.interactable = roomCode.interactable = enabled;
+            roomCode.gameObject.SetActive(joinOpen);
+            joinRoom.gameObject.SetActive(joinOpen);
+            roomError.rectTransform.anchoredPosition = new Vector2(joinOpen ? 369 : 24, -118);
+            roomError.rectTransform.sizeDelta = new Vector2(joinOpen ? 473 : 818, 22);
+            roomError.text = rooms.Busy ? "Подключаемся к комнате…"
+                : rooms.Disconnected ? RoomScreen.Message("connection") : RoomScreen.Message(rooms.Error);
+            roomError.color = rooms.Busy ? Muted : Coral;
+        }
+
         private void UpdateDirectory()
         {
+            UpdateRoomActions();
             logout.interactable = !controller.Busy;
             logoutText.text = controller.Busy ? "Выходим…" : "Выйти";
             var snapshot = controller.Online;

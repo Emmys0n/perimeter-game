@@ -79,6 +79,13 @@ internal sealed class SqliteAccountStore(PerimeterDatabase database) : IAccountS
     public OnlineSnapshot? Heartbeat(string tokenHash, long now, long offlineBefore)
     {
         using var connection = database.Open();
+        using var check = connection.CreateCommand();
+        check.CommandText = "SELECT 1 FROM sessions WHERE token_hash = $hash AND expires_at > $now;";
+        check.Parameters.AddWithValue("$hash", tokenHash);
+        check.Parameters.AddWithValue("$now", now);
+        if (check.ExecuteScalar() is null)
+            return null;
+
         using var transaction = connection.BeginTransaction();
         using var mark = connection.CreateCommand();
         mark.Transaction = transaction;

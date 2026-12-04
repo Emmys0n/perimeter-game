@@ -2,3 +2,4 @@
 UnityClient/**/*.asset whitespace=-blank-at-eol
 UnityClient/**/*.meta whitespace=-blank-at-eol
 UnityClient/**/*.unity whitespace=-blank-at-eol
+scripts/*.sh text eol=lf

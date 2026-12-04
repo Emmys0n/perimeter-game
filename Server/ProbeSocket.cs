@@ -3,6 +3,7 @@ using System.Text.Json;
 
 static class ProbeSocket
 {
+    public const string ConnectionLimit = "connection-probe";
     private const int MaxMessageBytes = 4096;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -22,11 +23,13 @@ static class ProbeSocket
         }
 
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
         try
         {
-            await ExchangeAsync(socket, context.RequestAborted);
+            await ExchangeAsync(socket, timeout.Token);
         }
-        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
         }
         catch (WebSocketException exception)
@@ -66,7 +69,8 @@ static class ProbeSocket
 
             var reply = Reply(buffer.AsSpan(0, received));
             await socket.SendAsync(reply.AsMemory(), WebSocketMessageType.Text, true, cancellation);
-            received = 0;
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancellation);
+            return;
         }
     }
 

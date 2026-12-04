@@ -8,6 +8,7 @@ if [[ -z ${PERIMETER_DOTNET:-} && -x "$project_root/.local/dotnet/dotnet" ]]; th
 fi
 
 build_dir=${PERIMETER_WEB_BUILD:-"$project_root/Build/Web"}
+[[ "$build_dir" == /* ]] || build_dir="$project_root/$build_dir"
 port=${PERIMETER_PORT:-5080}
 if [[ ! -f "$build_dir/index.html" ]]; then
     printf 'Build the Web player first with bash scripts/build-web.sh.\n' >&2

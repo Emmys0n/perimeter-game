@@ -6,7 +6,8 @@ namespace Perimeter
 {
     internal sealed class PrototypeUi
     {
-        private readonly Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        private readonly Font regularFont = Resources.Load<Font>("Fonts/SourceSans3-Regular");
+        private readonly Font boldFont = Resources.Load<Font>("Fonts/SourceSans3-Bold");
 
         public static Color Hex(string value)
         {
@@ -38,10 +39,10 @@ namespace Perimeter
         {
             var box = Box(parent, value, x, y, width, height);
             var text = box.gameObject.AddComponent<Text>();
-            text.font = font;
+            text.font = style == FontStyle.Bold ? boldFont : regularFont;
             text.fontSize = size;
-            text.fontStyle = style;
             text.alignment = alignment;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
             text.color = color;
             text.text = value;
             text.raycastTarget = false;

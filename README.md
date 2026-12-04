@@ -26,3 +26,5 @@ bash scripts/run-local.sh
 ## Конфигурации полей
 
 Файлы `UnityClient/Assets/Resources/CityCompact.json` и `UnityClient/Assets/Resources/CityLarge.json` задают порядок клеток, группы, базовые цены, аренду и описание особых эффектов. Первый элемент массива `cells` размещается в нижнем правом углу, дальше порядок идёт влево по нижней стороне. После изменения JSON пересоберите Web-клиент или запустите сцену в редакторе.
+
+Шрифт Source Sans 3 используется по [SIL Open Font License 1.1](UnityClient/Assets/WebGLTemplates/Perimeter/SourceSans3-LICENSE.txt).

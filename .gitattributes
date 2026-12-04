@@ -1,0 +1,4 @@
+# Unity writes a trailing space after empty values in its serialized YAML.
+UnityClient/**/*.asset whitespace=-blank-at-eol
+UnityClient/**/*.meta whitespace=-blank-at-eol
+UnityClient/**/*.unity whitespace=-blank-at-eol

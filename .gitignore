@@ -1,0 +1,12 @@
+.DS_Store
+/UnityClient/[Ll]ibrary/
+/UnityClient/[Tt]emp/
+/UnityClient/[Oo]bj/
+/UnityClient/[Ll]ogs/
+/UnityClient/UserSettings/
+/UnityClient/*.csproj
+/UnityClient/*.sln*
+/Server/bin/
+/Server/obj/
+/Build/
+/.local/

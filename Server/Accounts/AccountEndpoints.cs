@@ -9,6 +9,7 @@ internal static class AccountEndpoints
 {
     private const string SessionCookie = "perimeter_session";
     private const string CredentialRateLimit = "credentials";
+    private const string SessionRateLimit = "sessions";
 
     public static void AddAccountServices(this WebApplicationBuilder builder)
     {
@@ -26,15 +27,26 @@ internal static class AccountEndpoints
         builder.Services.AddSingleton<AccountService>();
         builder.Services.AddRateLimiter(options =>
         {
-            options.AddPolicy(CredentialRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, bool>(context =>
+                context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == CredentialRateLimit
+                    ? RateLimitPartition.GetConcurrencyLimiter(true, _ => new ConcurrencyLimiterOptions { PermitLimit = 8 })
+                    : RateLimitPartition.GetNoLimiter(false));
+            AddIpRateLimit(options, CredentialRateLimit, 30, TimeSpan.FromMinutes(1));
+            AddIpRateLimit(options, SessionRateLimit, 120, TimeSpan.FromSeconds(10));
+            options.AddConcurrencyLimiter(ProbeSocket.ConnectionLimit, limit => limit.PermitLimit = 24);
             options.OnRejected = async (context, cancellation) =>
             {
                 context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 await context.HttpContext.Response.WriteAsJsonAsync(new { code = "too_many_attempts" }, cancellation);
             };
         });
+    }
+
+    private static void AddIpRateLimit(RateLimiterOptions options, string policy, int count, TimeSpan window)
+    {
+        options.AddPolicy(policy, context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = count, Window = window }));
     }
 
     public static void MapAccounts(this WebApplication app)
@@ -65,15 +77,17 @@ internal static class AccountEndpoints
         accounts.MapPost("/login", (Credentials credentials, HttpContext context, AccountService service) =>
             SignIn(context, service.Login(credentials))).RequireRateLimiting(CredentialRateLimit);
         accounts.MapGet("/session", (HttpContext context, AccountService service) =>
-            service.FindSession(SessionToken(context)) is { } account ? Results.Ok(account) : Unauthorized());
+            service.FindSession(SessionToken(context)) is { } account ? Results.Ok(account) : Unauthorized())
+            .RequireRateLimiting(SessionRateLimit);
         accounts.MapPost("/logout", (HttpContext context, AccountService service) =>
         {
             service.Logout(SessionToken(context));
             context.Response.Cookies.Delete(SessionCookie, CookieSettings(context.Request));
             return Results.Ok(new { ok = true });
-        });
+        }).RequireRateLimiting(SessionRateLimit);
         app.MapPost("/api/presence/heartbeat", (HttpContext context, AccountService service) =>
-            service.Heartbeat(SessionToken(context)) is { } snapshot ? Results.Ok(snapshot) : Unauthorized());
+            service.Heartbeat(SessionToken(context)) is { } snapshot ? Results.Ok(snapshot) : Unauthorized())
+            .RequireRateLimiting(SessionRateLimit);
     }
 
     private static IResult SignIn(HttpContext context, SignInResult result)

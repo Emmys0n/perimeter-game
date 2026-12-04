@@ -66,5 +66,5 @@ else if (!string.IsNullOrWhiteSpace(webRoot))
 app.UseWebSockets();
 app.MapAccounts();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapGet("/ws", ProbeSocket.RunAsync);
+app.MapGet("/ws", ProbeSocket.RunAsync).RequireRateLimiting(ProbeSocket.ConnectionLimit);
 app.Run();

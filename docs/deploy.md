@@ -24,6 +24,11 @@ Environment=ASPNETCORE_URLS=http://127.0.0.1:5080
 Environment=ReleaseRoot=/srv/perimeter
 Environment=Accounts__DatabasePath=/var/lib/perimeter/perimeter.sqlite
 Environment=UseLoopbackProxy=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=
 Restart=on-failure
 RestartSec=2
 

@@ -4,30 +4,31 @@ namespace Perimeter.Server.Rooms;
 
 internal sealed class Room
 {
+    public const int CodeLength = 8;
     private readonly List<RoomMember> members;
 
     public Room(string code, long hostId, string mode, string theme, string corner,
-        bool started, int revision, IEnumerable<RoomMember> members)
+        string layoutPreference, MatchConfiguration? match, int revision, IEnumerable<RoomMember> members)
     {
         Code = code;
         HostId = hostId;
-        Mode = RoomCatalog.FindMode(mode) ?? throw new InvalidOperationException($"Unknown saved room mode '{mode}'.");
-        Theme = theme;
-        Corner = corner;
-        Started = started;
+        var savedMode = RoomCatalog.FindMode(mode) ?? throw new InvalidOperationException($"Unknown saved room mode '{mode}'.");
+        Settings = new RoomSettings(savedMode, theme, corner, layoutPreference);
+        Match = match;
         Revision = revision;
         this.members = members.ToList();
     }
 
-    public static Room Create(string code, CurrentAccount host) => new(code, host.Id, "free", "city", "park", false, 0,
-        [new RoomMember(host.Id, host.Login, 0, false, true)]);
+    public static Room Create(string code, CurrentAccount host) =>
+        new(code, host.Id, "free", RoomCatalog.DefaultTheme, "park", "auto", null, 0,
+            [new RoomMember(host.Id, host.Login, 0, false, true)]);
 
     public string Code { get; }
     public long HostId { get; }
-    public RoomMode Mode { get; private set; }
-    public string Theme { get; private set; }
-    public string Corner { get; private set; }
-    public bool Started { get; private set; }
+    public RoomSettings Settings { get; private set; }
+    private RoomMode Mode => Settings.Mode;
+    public MatchConfiguration? Match { get; private set; }
+    public bool Started => Match != null;
     public int Revision { get; private set; }
     public IReadOnlyList<RoomMember> Members => members;
 
@@ -49,22 +50,23 @@ internal sealed class Room
         return null;
     }
 
-    public string? SetOptions(long accountId, string? mode, string? theme, string? corner)
+    public string? SetOptions(long accountId, RoomSettingsChange change)
     {
         if (accountId != HostId) return "host_only";
         if (Started) return "room_started";
-        var nextMode = mode == null ? Mode : RoomCatalog.FindMode(mode);
-        var nextTheme = theme ?? Theme;
-        var nextCorner = corner ?? Corner;
-        if (nextMode == null || !RoomCatalog.HasTheme(nextTheme) || !RoomCatalog.HasCorner(nextCorner))
+        var nextMode = change.Mode == null ? Mode : RoomCatalog.FindMode(change.Mode);
+        if (nextMode == null || (change.Theme != null && !RoomCatalog.HasTheme(change.Theme))
+            || (change.Corner != null && !RoomCatalog.HasCorner(change.Corner))
+            || (change.LayoutPreference != null && !RoomCatalog.HasLayout(change.LayoutPreference)))
             return "invalid_room_options";
         if (members.Count > nextMode.Capacity) return "room_capacity";
-        if (Mode == nextMode && Theme == nextTheme && Corner == nextCorner) return null;
+
+        var next = new RoomSettings(nextMode, change.Theme ?? Settings.Theme, change.Corner ?? Settings.Corner,
+            change.LayoutPreference ?? Settings.LayoutPreference);
+        if (next == Settings) return null;
 
         var modeChanged = Mode != nextMode;
-        Mode = nextMode;
-        Theme = nextTheme;
-        Corner = nextCorner;
+        Settings = next;
         for (var index = 0; index < members.Count; index++)
         {
             var member = members[index];
@@ -104,7 +106,7 @@ internal sealed class Room
         if (Started) return "room_started";
         var reason = StartBlocker();
         if (reason != null) return reason;
-        Started = true;
+        Match = MatchConfiguration.Classic(Mode, members.Count, Settings.LayoutPreference);
         Revision++;
         return null;
     }
@@ -130,14 +132,13 @@ internal sealed class Room
     {
         var viewer = Member(accountId)!;
         var activeCount = members.Count(member => member.Active);
-        var playerCount = Started ? members.Count : activeCount;
-        var large = (Mode.Teams ? Mode.Capacity : playerCount) >= 6;
-        return new RoomSnapshot(Code, Mode.Id, Theme, Corner, Started, Revision,
-            large ? "large" : "compact", large ? 48 : 32, activeCount, accountId == HostId,
+        var configuration = Match ?? MatchConfiguration.Classic(Mode, activeCount, Settings.LayoutPreference);
+        return new RoomSnapshot(Code, Mode.Id, Settings.Theme, Settings.Corner, Started, Revision,
+            configuration.Layout, configuration.CellCount, configuration.RulesetVersion, Settings.LayoutPreference, activeCount, accountId == HostId,
             viewer.Seat ?? -1, viewer.Ready, Started ? null : StartBlocker(),
             members.Select(member => new RoomPlayer(member.Login, member.Seat ?? -1, member.Ready,
                 member.Active, member.AccountId == HostId)).ToArray(),
-            RoomCatalog.AvailableModes, RoomCatalog.AvailableThemes, RoomCatalog.AvailableCorners);
+            RoomCatalog.AvailableModes, RoomCatalog.AvailableThemes, RoomCatalog.AvailableCorners, RoomCatalog.AvailableLayouts);
     }
 
     private string? StartBlocker()
@@ -164,5 +165,6 @@ internal sealed class Room
 internal sealed record RoomMember(long AccountId, string Login, int? Seat, bool Ready, bool Active);
 internal sealed record RoomPlayer(string Login, int Seat, bool Ready, bool Active, bool Host);
 internal sealed record RoomSnapshot(string Code, string Mode, string Theme, string Corner, bool Started, int Revision,
-    string Layout, int CellCount, int ActiveCount, bool ViewerIsHost, int ViewerSeat, bool ViewerReady, string? StartBlocker,
-    RoomPlayer[] Players, IReadOnlyList<RoomMode> Modes, IReadOnlyList<RoomChoice> Themes, IReadOnlyList<RoomChoice> Corners);
+    string Layout, int CellCount, string RulesetVersion, string LayoutPreference, int ActiveCount,
+    bool ViewerIsHost, int ViewerSeat, bool ViewerReady, string? StartBlocker, RoomPlayer[] Players, IReadOnlyList<RoomMode> Modes,
+    IReadOnlyList<RoomChoice> Themes, IReadOnlyList<RoomChoice> Corners, IReadOnlyList<RoomChoice> Layouts);

@@ -6,6 +6,7 @@ internal static class RoomEndpoints
 {
     public static void MapRooms(this WebApplication app)
     {
+        _ = RoomCatalog.AvailableThemes;
         var rooms = app.MapGroup("/api/rooms");
         rooms.MapGet("/current", (HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, store.Current));
@@ -15,12 +16,13 @@ internal static class RoomEndpoints
             ForAccount(context, accounts, account =>
             {
                 var code = request.Code?.Trim().ToUpperInvariant();
-                return code?.Length == SqliteRoomStore.CodeLength && code.All(char.IsAsciiLetterOrDigit)
+                return code?.Length == Room.CodeLength && code.All(char.IsAsciiLetterOrDigit)
                     ? store.Join(account, code) : new RoomResult(Error: "room_not_found");
             }));
         rooms.MapPost("/settings", (SettingsRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, account => store.Apply(account, request.Code,
-                room => room.SetOptions(account.Id, Optional(request.Mode), Optional(request.Theme), Optional(request.Corner)))));
+                room => room.SetOptions(account.Id, new RoomSettingsChange(Optional(request.Mode), Optional(request.Theme),
+                    Optional(request.Corner), Optional(request.LayoutPreference))))));
         rooms.MapPost("/seat", (SeatRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, account => store.Apply(account, request.Code,
                 room => request.Seat.HasValue ? room.SelectSeat(account.Id, request.Seat.Value) : "invalid_seat")));
@@ -53,7 +55,7 @@ internal static class RoomEndpoints
     private static string? Optional(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     private sealed record CodeRequest(string? Code);
-    private sealed record SettingsRequest(string? Code, string? Mode, string? Theme, string? Corner);
+    private sealed record SettingsRequest(string? Code, string? Mode, string? Theme, string? Corner, string? LayoutPreference);
     private sealed record SeatRequest(string? Code, int? Seat);
     private sealed record ReadyRequest(string? Code, bool? Ready);
 }

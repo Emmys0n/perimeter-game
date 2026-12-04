@@ -6,7 +6,6 @@ namespace Perimeter.Server.Rooms;
 
 internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
 {
-    public const int CodeLength = 8;
     private const string Alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
     public RoomResult Current(CurrentAccount account)
@@ -26,7 +25,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
 
         for (var attempt = 0; attempt < 8; attempt++)
         {
-            var room = Room.Create(RandomNumberGenerator.GetString(Alphabet, CodeLength), account);
+            var room = Room.Create(RandomNumberGenerator.GetString(Alphabet, Room.CodeLength), account);
             if (!TryInsert(connection, transaction, room)) continue;
             SaveMembers(connection, transaction, room);
             transaction.Commit();
@@ -67,7 +66,8 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         if (revision != room.Revision)
         {
             using var command = RoomCommand(connection, transaction, room, """
-                UPDATE rooms SET mode = $mode, theme = $theme, corner = $corner, started = $started, revision = $revision
+                UPDATE rooms SET mode = $mode, theme = $theme, corner = $corner, started = $started, revision = $revision,
+                    match_layout = $layout, match_cells = $cells, ruleset_version = $ruleset, layout_preference = $preference
                 WHERE code = $code;
                 """);
             command.ExecuteNonQuery();
@@ -92,7 +92,8 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT host_id, mode, theme, corner, started, revision FROM rooms WHERE code = $code;
+            SELECT host_id, mode, theme, corner, started, revision, match_layout, match_cells, ruleset_version, layout_preference
+            FROM rooms WHERE code = $code;
             SELECT room_members.account_id, accounts.login, seat, ready, active FROM room_members
             JOIN accounts ON accounts.id = room_members.account_id WHERE room_code = $code ORDER BY room_members.rowid;
             """;
@@ -106,6 +107,8 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         var corner = reader.GetString(3);
         var started = reader.GetBoolean(4);
         var revision = reader.GetInt32(5);
+        var match = started ? new MatchConfiguration(reader.GetString(6), reader.GetInt32(7), reader.GetString(8)) : null;
+        var layoutPreference = reader.GetString(9);
         var members = new List<RoomMember>();
         reader.NextResult();
         while (reader.Read())
@@ -114,14 +117,15 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
                 reader.GetBoolean(3), reader.GetBoolean(4)));
         }
 
-        return new Room(code, host, mode, theme, corner, started, revision, members);
+        return new Room(code, host, mode, theme, corner, layoutPreference, match, revision, members);
     }
 
     private static bool TryInsert(SqliteConnection connection, SqliteTransaction transaction, Room room)
     {
         using var command = RoomCommand(connection, transaction, room, """
-            INSERT INTO rooms (code, host_id, mode, theme, corner, started, revision)
-            VALUES ($code, $host, $mode, $theme, $corner, $started, $revision)
+            INSERT INTO rooms (code, host_id, mode, theme, corner, started, revision,
+                match_layout, match_cells, ruleset_version, layout_preference)
+            VALUES ($code, $host, $mode, $theme, $corner, $started, $revision, $layout, $cells, $ruleset, $preference)
             ON CONFLICT(code) DO NOTHING;
             """);
         command.Parameters.AddWithValue("$host", room.HostId);
@@ -134,11 +138,15 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         command.Transaction = transaction;
         command.CommandText = sql;
         command.Parameters.AddWithValue("$code", room.Code);
-        command.Parameters.AddWithValue("$mode", room.Mode.Id);
-        command.Parameters.AddWithValue("$theme", room.Theme);
-        command.Parameters.AddWithValue("$corner", room.Corner);
+        command.Parameters.AddWithValue("$mode", room.Settings.Mode.Id);
+        command.Parameters.AddWithValue("$theme", room.Settings.Theme);
+        command.Parameters.AddWithValue("$corner", room.Settings.Corner);
         command.Parameters.AddWithValue("$started", room.Started);
         command.Parameters.AddWithValue("$revision", room.Revision);
+        command.Parameters.AddWithValue("$layout", (object?)room.Match?.Layout ?? DBNull.Value);
+        command.Parameters.AddWithValue("$cells", (object?)room.Match?.CellCount ?? DBNull.Value);
+        command.Parameters.AddWithValue("$ruleset", (object?)room.Match?.RulesetVersion ?? DBNull.Value);
+        command.Parameters.AddWithValue("$preference", room.Settings.LayoutPreference);
         return command;
     }
 

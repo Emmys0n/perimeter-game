@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <EmbeddedResource Include="../UnityClient/Assets/Resources/BoardSkins/*.json"
+                      LogicalName="Perimeter.BoardSkins.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

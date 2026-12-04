@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -6,12 +7,18 @@ namespace Perimeter
 {
     internal sealed class UnityBoardCatalog : IBoardCatalog
     {
-        public BoardDefinition Load(BoardLayout layout)
+        private readonly Dictionary<BoardLayout, BoardDefinition> boards = new();
+
+        public BoardDefinition Load(BoardLayout layout, string rulesetVersion = BoardDefinition.ClassicRuleset)
         {
+            if (rulesetVersion != BoardDefinition.ClassicRuleset)
+                throw new NotSupportedException($"Unsupported board ruleset: {rulesetVersion}");
+            if (boards.TryGetValue(layout, out var board)) return board;
+
             var resource = layout switch
             {
-                BoardLayout.Compact => "CityCompact",
-                BoardLayout.Large => "CityLarge",
+                BoardLayout.Compact => "BoardCompact",
+                BoardLayout.Large => "BoardLarge",
                 _ => throw new ArgumentOutOfRangeException(nameof(layout))
             };
 
@@ -25,8 +32,9 @@ namespace Perimeter
 
             try
             {
-                return new BoardDefinition(config.title, config.theme, config.sideLength,
-                    config.groups.Select(ReadGroup), config.cells.Select(ReadCell));
+                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell));
+                boards.Add(layout, board);
+                return board;
             }
             catch (ArgumentException exception)
             {
@@ -34,20 +42,12 @@ namespace Perimeter
             }
         }
 
-        private static PropertyGroup ReadGroup(GroupConfig group)
-        {
-            if (group == null || string.IsNullOrEmpty(group.color) || !ColorUtility.TryParseHtmlString(group.color, out _))
-                throw new ArgumentException("A group is missing or has an invalid color.");
-
-            return new PropertyGroup(group.id, group.name, group.color);
-        }
-
         private static BoardCell ReadCell(CellConfig cell)
         {
             if (cell == null)
                 throw new ArgumentException("A cell is missing.");
 
-            return new BoardCell(cell.name, cell.label, cell.group, cell.price, cell.rent, cell.effect, cell.description);
+            return new BoardCell(cell.id, cell.group, cell.price, cell.rent, cell.effectId);
         }
 
         // Unity fills the fields of these JSON records directly.
@@ -55,31 +55,19 @@ namespace Perimeter
         [Serializable]
         private sealed class BoardConfig
         {
-            public string title;
-            public string theme;
             public int sideLength;
-            public GroupConfig[] groups;
+            public string[] groups;
             public CellConfig[] cells;
-        }
-
-        [Serializable]
-        private sealed class GroupConfig
-        {
-            public string id;
-            public string name;
-            public string color;
         }
 
         [Serializable]
         private sealed class CellConfig
         {
-            public string name;
-            public string label;
+            public string id;
             public string group;
             public int price;
             public int rent;
-            public string effect;
-            public string description;
+            public string effectId;
         }
 #pragma warning restore CS0649
     }

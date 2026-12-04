@@ -53,7 +53,7 @@ namespace Perimeter
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            new GameObject("Prototype", typeof(PrototypeScreen));
+            new GameObject("Prototype", typeof(PrototypeBootstrap));
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
                 throw new IOException($"Cannot save {ScenePath}");
 

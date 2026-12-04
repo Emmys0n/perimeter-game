@@ -10,6 +10,8 @@ GameObject:
   m_Component:
   - component: {fileID: 100101}
   - component: {fileID: 100102}
+  - component: {fileID: 100103}
+  - component: {fileID: 100104}
   m_Layer: 0
   m_Name: Prototype
   m_TagString: Untagged
@@ -42,6 +44,30 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fb878441cb9f4bb894bb16c6087849d7, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &100103
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f4b258bd0ffb4ad49adfee6501bc902, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &100104
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 26f40759728c4e6b87d91d821e12a2a9, type: 3}
   m_Name:
   m_EditorClassIdentifier:
 --- !u!1660057539 &9223372036854775807

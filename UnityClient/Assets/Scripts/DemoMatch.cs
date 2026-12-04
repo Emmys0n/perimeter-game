@@ -1,4 +1,5 @@
-using UnityEngine;
+using System;
+using System.Collections.Generic;
 
 namespace Perimeter
 {
@@ -15,37 +16,36 @@ namespace Perimeter
         private static readonly int[] CompactPositions = { 1, 1, 11, 26 };
         private static readonly int[] LargePositions = { 1, 1, 1, 1, 12, 16, 22, 30, 37, 45 };
 
-        public DemoMatch(bool large)
+        public DemoMatch(BoardDefinition board, BoardLayout layout)
         {
-            Large = large;
-            Board = BoardDefinition.Load(large ? "CityLarge" : "CityCompact");
-            Players = new DemoPlayer[large ? LargePositions.Length : CompactPositions.Length];
+            Large = layout == BoardLayout.Large;
+            Board = board;
+            var positions = Large ? LargePositions : CompactPositions;
+            var players = new DemoPlayer[positions.Length];
 
-            for (var i = 0; i < Players.Length; i++)
-            {
-                ColorUtility.TryParseHtmlString(Colors[i], out var color);
-                Players[i] = new DemoPlayer(i + 1, Names[i], color, Balances[i],
-                    (large ? LargePositions : CompactPositions)[i], Teams[i / 2]);
-            }
+            for (var i = 0; i < players.Length; i++)
+                players[i] = new DemoPlayer(i + 1, Names[i], Colors[i], Balances[i], positions[i], Teams[i / 2]);
+
+            Players = Array.AsReadOnly(players);
         }
 
         public bool Large { get; }
         public BoardDefinition Board { get; }
-        public DemoPlayer[] Players { get; }
+        public IReadOnlyList<DemoPlayer> Players { get; }
         public DemoPlayer CurrentPlayer => Players[0];
 
         public DemoPlayer Owner(int index)
         {
-            if (!Board.cells[index].IsProperty || index % 3 != 2)
+            if (!Board.Cells[index].IsProperty || index % 3 != 2)
                 return null;
 
-            return Players[(index / 3) % Players.Length];
+            return Players[(index / 3) % Players.Count];
         }
     }
 
     internal sealed class DemoPlayer
     {
-        public DemoPlayer(int number, string name, Color color, int balance, int position, string team)
+        public DemoPlayer(int number, string name, string color, int balance, int position, string team)
         {
             Number = number;
             Name = name;
@@ -57,7 +57,7 @@ namespace Perimeter
 
         public int Number { get; }
         public string Name { get; }
-        public Color Color { get; }
+        public string Color { get; }
         public int Balance { get; }
         public int Position { get; }
         public string Team { get; }

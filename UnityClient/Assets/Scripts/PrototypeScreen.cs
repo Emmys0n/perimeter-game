@@ -28,28 +28,30 @@ namespace Perimeter
         private RectTransform screen;
         private RectTransform details;
         private Text probeStatus;
-        private WebProbe probe;
+        private IConnectionProbe probe;
         private DemoMatch compact;
         private DemoMatch large;
         private DemoMatch match;
         private Image[] tileEdges;
         private int selectedCell = InitialCell;
         private float width;
-        private string networkMessage = "Ожидает проверки";
+        private ConnectionProbeStatus networkStatus;
 
-        private void Awake()
+        internal void Initialize(IBoardCatalog boards, IConnectionProbe connectionProbe)
         {
             ui = new PrototypeUi();
-            compact = new DemoMatch(false);
-            large = new DemoMatch(true);
+            compact = new DemoMatch(boards.Load(BoardLayout.Compact), BoardLayout.Compact);
+            large = new DemoMatch(boards.Load(BoardLayout.Large), BoardLayout.Large);
             match = compact;
 
             var camera = new GameObject("Background Camera", typeof(Camera)).GetComponent<Camera>();
+            camera.transform.SetParent(transform, false);
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Background;
             camera.cullingMask = 0;
 
             var root = new GameObject("Interface", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            root.transform.SetParent(transform, false);
             root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = root.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -57,13 +59,26 @@ namespace Perimeter
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             canvas = root.GetComponent<RectTransform>();
 
-            new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
-            probe = new GameObject("PerimeterWebProbe", typeof(WebProbe)).GetComponent<WebProbe>();
+            if (EventSystem.current == null)
+            {
+                var events = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+                events.transform.SetParent(transform, false);
+            }
+
+            probe = connectionProbe;
             probe.StatusChanged += ShowProbeStatus;
+        }
+
+        private void OnDestroy()
+        {
+            if (probe != null)
+                probe.StatusChanged -= ShowProbeStatus;
         }
 
         private void Update()
         {
+            if (canvas == null) return;
+
             var canvasWidth = canvas.rect.width;
             if (canvasWidth < 1151 || Mathf.Abs(canvasWidth - width) < 0.5f)
                 return;
@@ -75,7 +90,7 @@ namespace Perimeter
         private void Rebuild()
         {
             Remove(screen);
-            screen = ui.Panel(canvas, "Prototype", 0, 0, width, 720, Background);
+            screen = ui.Panel(canvas, "Match Screen", 0, 0, width, 720, Background);
             DrawHeader();
             DrawPlayers();
             DrawBoard();
@@ -91,14 +106,14 @@ namespace Perimeter
             ui.Panel(logo, "Inset", 6, 6, 22, 22, Panel);
             ui.Panel(logo, "Center", 13, 13, 8, 8, Amber);
             ui.Label(header, "ПЕРИМЕТР", 63, 14, 174, 24, 22, Text, FontStyle.Bold);
-            ui.Label(header, match.Board.theme, 64, 39, 174, 15, 12, Muted);
+            ui.Label(header, match.Board.Theme, 64, 39, 174, 15, 12, Muted);
 
             DrawTab(header, compact, 268);
             DrawTab(header, large, 416);
 
-            probeStatus = ui.Label(header, networkMessage, width - 388, 16, 228, 34, 13, Muted,
+            probeStatus = ui.Label(header, "", width - 388, 16, 228, 34, 13, Muted,
                 FontStyle.Normal, TextAnchor.MiddleRight);
-            ShowProbeStatus(networkMessage);
+            ShowProbeStatus(networkStatus);
             var button = ui.Panel(header, "Проверить связь", width - 146, 16, 128, 34, Raised);
             ui.Label(button, "Проверить связь", 0, 0, 128, 34, 13, Mint, FontStyle.Bold, TextAnchor.MiddleCenter);
             ui.Button(button, probe.Send);
@@ -107,7 +122,7 @@ namespace Perimeter
         private void DrawTab(RectTransform header, DemoMatch target, float x)
         {
             var active = match == target;
-            var label = $"{target.Board.title}  /  {target.Board.cells.Length}";
+            var label = $"{target.Board.Title}  /  {target.Board.Cells.Count}";
             var tab = ui.Panel(header, label, x, 16, 140, 34, active ? Amber : Raised);
             ui.Label(tab, label, 0, 0, 140, 34, 13, active ? Background : Text, FontStyle.Bold, TextAnchor.MiddleCenter);
             ui.Button(tab, () =>
@@ -119,12 +134,24 @@ namespace Perimeter
             });
         }
 
-        private void ShowProbeStatus(string message)
+        private void ShowProbeStatus(ConnectionProbeStatus status)
         {
-            networkMessage = message;
+            networkStatus = status;
             if (probeStatus == null) return;
-            probeStatus.text = message;
-            probeStatus.color = message.StartsWith("Ответ сервера") ? Mint : Muted;
+
+            probeStatus.text = status.State switch
+            {
+                ConnectionProbeState.Pending => "Ожидаем ответ сервера…",
+                ConnectionProbeState.Connected when status.ServerTime is { } time =>
+                    $"Ответ сервера получен · {time.UtcDateTime:HH:mm:ss} UTC",
+                ConnectionProbeState.Connected => "Ответ сервера получен",
+                ConnectionProbeState.Unavailable => "Сетевой тест доступен в Web-сборке.",
+                ConnectionProbeState.Timeout => "Сервер не ответил за 5 секунд.",
+                ConnectionProbeState.InvalidReply => "Сервер вернул неожиданный ответ.",
+                ConnectionProbeState.Disconnected => "Соединение с сервером прервано.",
+                _ => "Ожидает проверки"
+            };
+            probeStatus.color = status.State == ConnectionProbeState.Connected ? Mint : Muted;
         }
 
         private void DrawPlayers()
@@ -132,7 +159,7 @@ namespace Perimeter
             const float sideWidth = 218;
             var panel = ui.Panel(screen, "Players", 18, ContentTop, sideWidth, BoardSize, Panel);
             ui.Label(panel, "Участники", 14, 12, 145, 26, 20, Text, FontStyle.Bold);
-            ui.Label(panel, match.Players.Length.ToString(), 167, 13, 36, 24, 16, Mint,
+            ui.Label(panel, match.Players.Count.ToString(), 167, 13, 36, 24, 16, Mint,
                 FontStyle.Bold, TextAnchor.MiddleRight);
             ui.Label(panel, match.Large ? "5 команд по 2" : "Каждый сам за себя", 14, 40, 190, 18, 13, Muted);
             ui.Panel(panel, "Divider", 14, 70, sideWidth - 28, 1, Line);
@@ -166,16 +193,16 @@ namespace Perimeter
         private void DrawBoard()
         {
             var board = ui.Panel(screen, "Board", BoardLeft, ContentTop, BoardSize, BoardSize, Line);
-            var step = BoardSize / match.Board.sideLength;
+            var step = BoardSize / match.Board.SideLength;
             var inset = step + 2;
             var centerSize = BoardSize - 2 * inset;
             DrawCenter(board, inset, centerSize);
-            tileEdges = new Image[match.Board.cells.Length];
+            tileEdges = new Image[match.Board.Cells.Count];
 
-            for (var index = 0; index < match.Board.cells.Length; index++)
+            for (var index = 0; index < match.Board.Cells.Count; index++)
             {
                 var position = match.Board.GridPosition(index);
-                var edge = ui.Panel(board, $"Cell {index + 1}", 1 + position.x * step, 1 + position.y * step,
+                var edge = ui.Panel(board, $"Cell {index + 1}", 1 + position.X * step, 1 + position.Y * step,
                     step - 2, step - 2, index == selectedCell ? Amber : Line);
                 tileEdges[index] = edge.GetComponent<Image>();
                 DrawCell(edge, index, step - 4);
@@ -186,7 +213,7 @@ namespace Perimeter
 
         private void DrawCell(RectTransform edge, int index, float size)
         {
-            var cell = match.Board.cells[index];
+            var cell = match.Board.Cells[index];
             var group = match.Board.GetGroup(cell);
             var owner = match.Owner(index);
             var occupants = new List<DemoPlayer>();
@@ -194,19 +221,19 @@ namespace Perimeter
                 if (player.Position == index) occupants.Add(player);
 
             var crowded = match.Large && occupants.Count > 4;
-            var accent = group != null ? Hex(group.color) : Amber;
-            var tile = ui.Panel(edge, cell.name, 1, 1, size, size, group != null ? Raised : Hex("#263333"));
+            var accent = group != null ? Hex(group.Color) : Amber;
+            var tile = ui.Panel(edge, cell.Name, 1, 1, size, size, group != null ? Raised : Hex("#263333"));
 
             ui.Panel(tile, "Group color", 0, 0, size, match.Large ? 3 : 5, accent);
             if (owner != null)
-                ui.Panel(tile, "Owner color", size - 8, match.Large ? 5 : 7, 5, 5, owner.Color);
+                ui.Panel(tile, "Owner color", size - 8, match.Large ? 5 : 7, 5, 5, Hex(owner.Color));
 
             var labelY = match.Large ? 7 : 12;
             var priceY = crowded ? 16 : match.Large ? 20 : 29;
-            ui.Label(tile, cell.label, 1, labelY, size - 2, crowded ? 10 : 13, match.Large ? 9 : 11,
+            ui.Label(tile, cell.Label, 1, labelY, size - 2, crowded ? 10 : 13, match.Large ? 9 : 11,
                 Text, FontStyle.Bold, TextAnchor.MiddleCenter);
             if (cell.IsProperty)
-                ui.Label(tile, Credits(owner == null ? cell.price : cell.rent), 1, priceY, size - 2,
+                ui.Label(tile, Credits(owner == null ? cell.Price : cell.Rent), 1, priceY, size - 2,
                     crowded ? 11 : 12, match.Large ? 10 : 12, owner == null ? Mint : Amber, FontStyle.Bold, TextAnchor.MiddleCenter);
 
             if (occupants.Count == 0) return;
@@ -264,27 +291,27 @@ namespace Perimeter
             Remove(details);
             var x = BoardLeft + BoardSize + 18;
             var panelWidth = width - x - 18;
-            var cell = match.Board.cells[selectedCell];
+            var cell = match.Board.Cells[selectedCell];
             var group = match.Board.GetGroup(cell);
             var owner = match.Owner(selectedCell);
             details = ui.Panel(screen, "Cell details", x, ContentTop, panelWidth, BoardSize, Panel);
-            ui.Label(details, $"Клетка {selectedCell + 1} из {match.Board.cells.Length}", 14, 14, panelWidth - 28,
+            ui.Label(details, $"Клетка {selectedCell + 1} из {match.Board.Cells.Count}", 14, 14, panelWidth - 28,
                 22, 13, Muted);
-            ui.Panel(details, "Group color", 14, 45, panelWidth - 28, 3, group != null ? Hex(group.color) : Amber);
-            ui.Label(details, cell.name, 14, 62, panelWidth - 28, 67, 26, Text, FontStyle.Bold, TextAnchor.UpperLeft);
+            ui.Panel(details, "Group color", 14, 45, panelWidth - 28, 3, group != null ? Hex(group.Color) : Amber);
+            ui.Label(details, cell.Name, 14, 62, panelWidth - 28, 67, 26, Text, FontStyle.Bold, TextAnchor.UpperLeft);
 
             if (cell.IsProperty)
             {
-                DrawField("Группа", group.name, 137, Text);
-                DrawField("Владелец", owner?.Name ?? "Свободна", 204, owner?.Color ?? Mint);
-                DrawField("Цена покупки", Credits(cell.price), 271, Mint);
-                DrawField(owner == null ? "Базовая аренда" : "Текущая аренда", Credits(cell.rent), 338, Amber);
+                DrawField("Группа", group.Name, 137, Text);
+                DrawField("Владелец", owner?.Name ?? "Свободна", 204, owner == null ? Mint : Hex(owner.Color));
+                DrawField("Цена покупки", Credits(cell.Price), 271, Mint);
+                DrawField(owner == null ? "Базовая аренда" : "Текущая аренда", Credits(cell.Rent), 338, Amber);
                 DrawField("Улучшения", "Нет", 405, Text);
             }
             else
             {
-                DrawField("Тип клетки", cell.effect, 137, Amber);
-                ui.Label(details, cell.description, 14, 205, panelWidth - 28, 150, 16, Text,
+                DrawField("Тип клетки", cell.Effect, 137, Amber);
+                ui.Label(details, cell.Description, 14, 205, panelWidth - 28, 150, 16, Text,
                     FontStyle.Normal, TextAnchor.UpperLeft);
             }
 
@@ -313,7 +340,7 @@ namespace Perimeter
 
         private void DrawToken(Transform parent, DemoPlayer player, float x, float y, float size)
         {
-            var token = ui.Panel(parent, player.Name, x, y, size, size, player.Color);
+            var token = ui.Panel(parent, player.Name, x, y, size, size, Hex(player.Color));
             ui.Label(token, player.Number.ToString(CultureInfo.InvariantCulture), 0, 0, size, size, Mathf.FloorToInt(size * 0.64f),
                 Background, FontStyle.Bold, TextAnchor.MiddleCenter);
         }

@@ -5,9 +5,9 @@ using UnityEngine.Scripting;
 
 namespace Perimeter
 {
-    public sealed class WebProbe : MonoBehaviour
+    public sealed class WebProbe : MonoBehaviour, IConnectionProbe
     {
-        public event Action<string> StatusChanged;
+        public event Action<ConnectionProbeStatus> StatusChanged;
 
         private string pendingId;
 
@@ -23,10 +23,10 @@ namespace Perimeter
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
             pendingId = Guid.NewGuid().ToString("N");
-            StatusChanged?.Invoke("Ожидаем ответ сервера…");
+            Publish(ConnectionProbeState.Pending);
             PerimeterSendProbe(gameObject.name, JsonUtility.ToJson(new ProbeMessage { type = "ping", requestId = pendingId }));
 #else
-            StatusChanged?.Invoke("Сетевой тест доступен в Web-сборке.");
+            Publish(ConnectionProbeState.Unavailable);
 #endif
         }
 
@@ -38,17 +38,23 @@ namespace Perimeter
                 return;
 
             pendingId = null;
-            StatusChanged?.Invoke(DateTimeOffset.TryParse(reply.serverTime, out var serverTime)
-                ? $"Ответ сервера получен · {serverTime:HH:mm:ss} UTC"
-                : "Ответ сервера получен");
+            DateTimeOffset? serverTime = DateTimeOffset.TryParse(reply.serverTime, out var parsedTime) ? parsedTime : null;
+            StatusChanged?.Invoke(new ConnectionProbeStatus(ConnectionProbeState.Connected, serverTime));
         }
 
         [Preserve]
         public void ProbeFailed(string reason)
         {
             pendingId = null;
-            StatusChanged?.Invoke(reason);
+            Publish(reason switch
+            {
+                "timeout" => ConnectionProbeState.Timeout,
+                "invalid-reply" => ConnectionProbeState.InvalidReply,
+                _ => ConnectionProbeState.Disconnected
+            });
         }
+
+        private void Publish(ConnectionProbeState state) => StatusChanged?.Invoke(new ConnectionProbeStatus(state));
 
         private void OnDestroy()
         {
@@ -62,7 +68,7 @@ namespace Perimeter
         {
             public string type;
             public string requestId;
-            public string serverTime;
+            public string serverTime = null;
         }
     }
 }

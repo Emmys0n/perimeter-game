@@ -22,7 +22,7 @@ mergeInto(LibraryManager.library, {
         }
 
         PerimeterProbe.timer = setTimeout(function () {
-            finish('ProbeFailed', 'Сервер не ответил за 5 секунд.');
+            finish('ProbeFailed', 'timeout');
         }, 5000);
 
         socket.onopen = function () { socket.send(message); };
@@ -36,10 +36,10 @@ mergeInto(LibraryManager.library, {
             } catch (error) {
                 // The connection completed, but the server did not return the expected JSON.
             }
-            finish('ProbeFailed', 'Сервер вернул неожиданный ответ.');
+            finish('ProbeFailed', 'invalid-reply');
         };
         socket.onerror = socket.onclose = function () {
-            finish('ProbeFailed', 'Соединение с сервером прервано.');
+            finish('ProbeFailed', 'disconnected');
         };
     },
 

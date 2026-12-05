@@ -29,8 +29,11 @@ namespace Perimeter
         public int startingCash;
         public int lapBonus;
         public int roundLimit;
+        public int jailFee;
+        public int debtGraceRounds;
         public int expectedRevision;
         public string gameAction;
+        public int position;
         public int seat;
         public bool ready;
     }
@@ -72,6 +75,8 @@ namespace Perimeter
         public int startingCash;
         public int lapBonus;
         public int roundLimit;
+        public int jailFee;
+        public int debtGraceRounds;
     }
 
     [Serializable]
@@ -80,8 +85,10 @@ namespace Perimeter
         public int round;
         public int turnSeat;
         public string phase;
+        public bool bonusRoll;
         public RoomDice lastRoll;
         public RoomMatchEvent lastEvent;
+        public RoomMatchEvent[] recentEvents;
         public RoomProperty[] properties;
         public RoomMatchPlayer[] players;
         public int[] winners;
@@ -100,7 +107,7 @@ namespace Perimeter
     }
 
     [Serializable]
-    internal sealed class RoomProperty { public int position; public int seat; }
+    internal sealed class RoomProperty { public int position; public int seat; public bool mortgaged; }
 
     [Serializable]
     internal sealed class RoomMatchPlayer
@@ -110,6 +117,12 @@ namespace Perimeter
         public int position;
         public int balance;
         public bool eliminated;
+        public bool jailed;
+        public int jailAttempts;
+        public bool hasReleaseRoll;
+        public bool waitingForJailPayment;
+        public int debt;
+        public int debtDueRound;
     }
 
     [Serializable]

@@ -17,7 +17,8 @@ namespace Perimeter
         public BoardTileView(PrototypeUi ui) => this.ui = ui;
 
         public (Image Border, RectTransform Art, float ArtSize) Draw(RectTransform board,
-            BoardDefinition definition, int index, float step, BoardSkin skin, int? ownerSeat, bool selected, Action select)
+            BoardDefinition definition, int index, float step, BoardSkin skin, int? ownerSeat, bool selected,
+            Action select, bool mortgaged = false)
         {
             var cell = definition.Cells[index];
             var (x, y) = definition.GridPosition(index);
@@ -32,7 +33,7 @@ namespace Perimeter
             if (cell.IsProperty)
             {
                 var priceColor = ownerSeat.HasValue ? skin.TokenColor(ownerSeat.Value) : skin.GroupColor(cell.GroupId);
-                var price = ownerSeat.HasValue ? cell.Rent : cell.Price;
+                var price = ownerSeat.HasValue ? (mortgaged ? 0 : cell.Rent) : cell.Price;
                 DrawPrice(edge, PriceSide(x, y, definition.SideLength - 1), edgeSize, price, priceColor, palette.background, select);
             }
 

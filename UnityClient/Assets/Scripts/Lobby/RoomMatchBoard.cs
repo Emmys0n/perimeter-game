@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
@@ -40,16 +41,22 @@ namespace Perimeter
             var definition = boards.Load(room.layout == "large" ? BoardLayout.Large : BoardLayout.Compact, ruleset);
             var size = playing ? Mathf.Min(480, width - 252) : 480;
             var left = playing ? 18 : (width - size) / 2;
-            DrawField(panel, room, skin, definition, left, size);
+            DrawField(panel, room, skin, definition, left, size, busy);
             if (playing) DrawGameControls(panel, room, skin, definition, left + size + 16, width - size - left - 34, busy, notice);
         }
 
-        private void DrawField(RectTransform panel, RoomSnapshot room, BoardSkin skin, BoardDefinition definition, float left, float size)
+        private void DrawField(RectTransform panel, RoomSnapshot room, BoardSkin skin, BoardDefinition definition,
+            float left, float size, bool busy)
         {
             var palette = skin.Palette;
             var game = room.game;
             var board = ui.Panel(panel, "Board cells", left, 54, size, size, Hex(palette.center));
             var step = size / definition.SideLength;
+            var viewer = game == null ? null : Array.Find(game.players, player => player.seat == room.viewerSeat);
+            var managesProperties = viewer != null && !viewer.eliminated && game.turnSeat == room.viewerSeat;
+            RectTransform propertyDetails = null;
+            Text propertyHint = null;
+            int? selectedPosition = null;
             var openingCorner = room.corner == "park" ? null : room.corners?.FirstOrDefault(choice => choice.id == room.corner)?.name;
             for (var index = 0; index < definition.Cells.Count; index++)
             {
@@ -66,15 +73,55 @@ namespace Perimeter
                     Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
                 text.verticalOverflow = VerticalWrapMode.Truncate;
                 if (showPrice)
-                    ui.Label(tile, (property == null ? cell.Price : cell.Rent).ToString(), 0, 15, step - 2, 10, 8,
+                    ui.Label(tile, property != null && property.mortgaged ? "ЗАЛОГ" : (property == null ? cell.Price : cell.Rent).ToString(),
+                        0, 15, step - 2, 10, 8,
                         Hex(property == null ? palette.positive : palette.accent), FontStyle.Normal, TextAnchor.MiddleCenter);
                 if (game != null) DrawTokens(tile, game, skin, index, step);
+                if (managesProperties && property != null && property.seat == room.viewerSeat)
+                {
+                    ui.Button(tile, () =>
+                    {
+                        if (propertyDetails != null)
+                        {
+                            propertyDetails.gameObject.SetActive(false);
+                            UnityEngine.Object.Destroy(propertyDetails.gameObject);
+                        }
+                        selectedPosition = selectedPosition == property.position ? (int?)null : property.position;
+                        propertyHint.gameObject.SetActive(!selectedPosition.HasValue);
+                        if (selectedPosition.HasValue)
+                            propertyDetails = DrawPropertyDetails(board, room, skin, cell, property, step, size, viewer.balance);
+                    }).interactable = !busy;
+                }
             }
 
             var centerText = game == null ? $"{room.cellCount} клеток" : game.phase == "finished"
-                ? "Партия завершена" : $"Раунд {game.round} из {room.economy.roundLimit}";
-            ui.Label(board, centerText, step, size / 2 - 20, size - 2 * step, 40,
+                ? "Партия завершена" : $"Раунд {game.round}";
+            var centerWidth = size - 2 * step;
+            ui.Label(board, centerText, step, size * .33f, centerWidth, 40,
                 24, Hex(palette.accent), FontStyle.Bold, TextAnchor.MiddleCenter);
+            if (viewer == null || viewer.eliminated || game.phase == "finished") return;
+            var status = viewer.debt > 0
+                ? $"Ваш долг {Money(viewer.debt)} · до конца своего хода в раунде {viewer.debtDueRound}"
+                : viewer.jailed ? "Вы в тюрьме" : "Цены на поле в тыс. $";
+            ui.Label(board, status, step + 16, size * .33f + 47, centerWidth - 32, 38, 14,
+                Hex(palette.muted), FontStyle.Normal, TextAnchor.MiddleCenter);
+            if (managesProperties && game.properties.Any(property => property.seat == viewer.seat))
+                propertyHint = ui.Label(board, "Нажмите на свою клетку для залога или выкупа", step, size * .66f, centerWidth, 34, 13,
+                    Hex(palette.muted), FontStyle.Normal, TextAnchor.MiddleCenter);
+        }
+
+        private RectTransform DrawPropertyDetails(RectTransform board, RoomSnapshot room, BoardSkin skin,
+            BoardCell cell, RoomProperty property, float step, float size, int balance)
+        {
+            var width = Mathf.Min(240, size - 2 * step - 24);
+            var selection = ui.Panel(board, "Property actions", (size - width) / 2, size * .64f, width, 86, Hex(skin.Palette.panel));
+            ui.Label(selection, skin.CellName(cell), 8, 4, width - 16, 29, 14,
+                Hex(skin.Palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
+            var value = Mathf.Max(1, cell.Price / 2);
+            var title = property.mortgaged ? "Выкупить за " : "Заложить за ";
+            MoveButton(selection, room, skin, title + Money(value), property.mortgaged ? "redeem" : "mortgage",
+                38, width, !property.mortgaged || balance >= value, property.position);
+            return selection;
         }
 
         private void DrawTokens(RectTransform tile, RoomGame game, BoardSkin skin, int position, float step)
@@ -105,13 +152,14 @@ namespace Perimeter
             foreach (var player in game.players)
             {
                 ui.Panel(controls, "Player token", 0, y + 6, 8, 8, Hex(skin.TokenColor(player.seat)));
-                var caption = player.eliminated ? "выбыл" : $"{player.balance} кр.";
+                var caption = player.eliminated ? "выбыл" : Money(player.balance);
                 var won = game.winners.Contains(player.seat);
                 var color = Hex(won ? palette.accent : player.eliminated ? palette.muted : palette.ink);
-                var name = ui.Label(controls, PlayerName(room, player.seat), 14, y, width - 90, 21, 13, color,
+                var marker = player.jailed ? " · Тюрьма" : player.debt > 0 ? " · Долг" : "";
+                var name = ui.Label(controls, PlayerName(room, player.seat) + marker, 14, y, width - 99, 21, 13, color,
                     won ? FontStyle.Bold : FontStyle.Normal);
                 name.verticalOverflow = VerticalWrapMode.Truncate;
-                ui.Label(controls, caption, width - 73, y, 73, 21, 13, color, FontStyle.Normal, TextAnchor.MiddleRight);
+                ui.Label(controls, caption, width - 83, y, 83, 21, 13, color, FontStyle.Normal, TextAnchor.MiddleRight);
                 y += 22;
             }
 
@@ -123,10 +171,20 @@ namespace Perimeter
             if (viewer == null || viewer.eliminated || game.phase == "finished") return;
             if (game.turnSeat == room.viewerSeat)
             {
-                if (game.phase == "roll") MoveButton(controls, room, skin, "Бросить кубики", "roll", 365, width, !busy);
+                if (game.phase == "roll")
+                {
+                    var title = game.bonusRoll ? "Бросить ещё раз" : "Бросить кубики";
+                    if (viewer.jailed) title = viewer.hasReleaseRoll ? "Выйти из тюрьмы" : $"Бросить на дубль · {viewer.jailAttempts + 1}/3";
+                    if (viewer.waitingForJailPayment)
+                        MoveButton(controls, room, skin, "Завершить ход", "end", 365, width, !busy);
+                    else
+                        MoveButton(controls, room, skin, title, "roll", 365, width, !busy);
+                }
                 if (game.phase == "offer")
                 {
-                    MoveButton(controls, room, skin, $"Купить за {board.Cells[viewer.position].Price}", "buy", 365, width, !busy);
+                    var price = board.Cells[viewer.position].Price;
+                    MoveButton(controls, room, skin, "Купить за " + Money(price), "buy", 365, width,
+                        !busy && viewer.balance >= price && viewer.debt == 0);
                     MoveButton(controls, room, skin, "Пропустить покупку", "end", 402, width, !busy);
                 }
                 if (game.phase == "end") MoveButton(controls, room, skin, "Завершить ход", "end", 365, width, !busy);
@@ -147,15 +205,19 @@ namespace Perimeter
         }
 
         private void MoveButton(RectTransform parent, RoomSnapshot room, BoardSkin skin, string title,
-            string action, float y, float width, bool enabled)
+            string action, float y, float width, bool enabled, int position = 0)
         {
             var button = ui.Panel(parent, title, 0, y, width, 32, Hex(skin.Palette.accent));
             ui.Label(button, title, 0, 0, width, 32, 14, Hex(skin.Palette.background), FontStyle.Bold, TextAnchor.MiddleCenter);
-            ui.Button(button, () => Send(room, action)).interactable = enabled;
+            ui.Button(button, () => Send(room, action, position)).interactable = enabled;
         }
 
-        private void Send(RoomSnapshot room, string action) =>
-            execute(new RoomCommand(RoomAction.Move, room.code) { gameAction = action, expectedRevision = room.revision });
+        private void Send(RoomSnapshot room, string action, int position = 0) =>
+            execute(new RoomCommand(RoomAction.Move, room.code)
+                { gameAction = action, expectedRevision = room.revision, position = position });
+
+        private static string Money(int thousands) =>
+            (thousands * 1000L).ToString("N0", CultureInfo.InvariantCulture).Replace(",", "\u00a0") + " $";
 
         private static string PlayerName(RoomSnapshot room, int seat) =>
             Array.Find(room.players, player => player.seat == seat)?.login ?? $"Игрок {seat + 1}";
@@ -163,20 +225,36 @@ namespace Perimeter
         private static string EventText(RoomSnapshot room, BoardSkin skin, BoardDefinition board)
         {
             var game = room.game;
-            if (game.lastEvent == null) return "Первый ход";
-            var last = game.lastEvent;
+            if (game.lastEvent == null || string.IsNullOrEmpty(game.lastEvent.kind)) return "Первый ход";
+            var dice = game.lastRoll == null || game.lastRoll.first == 0 ? "" : $"Кубики {game.lastRoll.first} + {game.lastRoll.second}\n";
+            var events = game.recentEvents == null || game.recentEvents.Length == 0 ? new[] { game.lastEvent } : game.recentEvents;
+            var recent = events.Where(entry => entry.kind != "roll" || entry.amount > 0).Reverse().Take(2).Reverse().ToArray();
+            if (recent.Length == 0) recent = new[] { game.lastEvent };
+            return dice + string.Join("\n", recent.Select(entry => Describe(room, skin, board, entry)));
+        }
+
+        private static string Describe(RoomSnapshot room, BoardSkin skin, BoardDefinition board, RoomMatchEvent last)
+        {
             var player = PlayerName(room, last.seat);
             var tile = skin.CellName(board.Cells[last.position]);
-            var dice = game.lastRoll == null ? "" : $"Кубики {game.lastRoll.first} + {game.lastRoll.second}\n";
-            return dice + (last.kind switch
+            return last.kind switch
             {
-                "roll" => player + " · " + tile + (last.amount > 0 ? $" · за круг +{last.amount} кр." : ""),
-                "buy" => $"{player} купил «{tile}» за {last.amount} кр.",
-                "rent" => $"{player} заплатил {last.amount} кр. аренды",
+                "roll" => player + " · " + tile + (last.amount > 0 ? " · за круг +" + Money(last.amount) : ""),
+                "buy" => $"{player} купил «{tile}» за {Money(last.amount)}",
+                "rent" => $"{player} заплатил {Money(last.amount)} аренды",
+                "rent_debt" => $"{player} должен {Money(last.amount)} за аренду",
+                "jail_double" => $"{player} в тюрьме за второй дубль",
+                "jail_tile" => $"{player} отправлен в тюрьму",
+                "jail_attempt" => $"{player} остаётся в тюрьме · {last.amount}/3",
+                "jail_fee" => $"{player} заплатил {Money(last.amount)} за выход",
+                "jail_debt" => $"{player} ждёт оплаты выхода из тюрьмы",
+                "jail_release" => $"{player} вышел из тюрьмы",
+                "mortgage" => $"{player} заложил «{tile}»",
+                "redeem" => $"{player} выкупил «{tile}»",
                 "bankrupt" => $"{player} выбыл из-за долга",
                 "forfeit" => $"{player} сдался",
                 _ => ""
-            });
+            };
         }
     }
 }

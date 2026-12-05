@@ -37,9 +37,13 @@ namespace Perimeter
         private InputField cashInput;
         private InputField bonusInput;
         private InputField roundsInput;
+        private InputField jailFeeInput;
+        private InputField debtRoundsInput;
         private string cashDraft;
         private string bonusDraft;
         private string roundsDraft;
+        private string jailFeeDraft;
+        private string debtRoundsDraft;
 
         public RoomScreen(PrototypeUi ui, RoomController controller, IBoardCatalog boards, IBoardSkinCatalog skins,
             Action<RoomCommand> execute)
@@ -71,10 +75,13 @@ namespace Perimeter
             var economy = room.economy;
             var preserveEconomy = displayed?.code == room.code && oldEconomy != null && economy != null
                 && oldEconomy.startingCash == economy.startingCash && oldEconomy.lapBonus == economy.lapBonus
-                && oldEconomy.roundLimit == economy.roundLimit;
+                && oldEconomy.roundLimit == economy.roundLimit && oldEconomy.jailFee == economy.jailFee
+                && oldEconomy.debtGraceRounds == economy.debtGraceRounds;
             cashDraft = preserveEconomy ? cashInput?.text ?? cashDraft : null;
             bonusDraft = preserveEconomy ? bonusInput?.text ?? bonusDraft : null;
             roundsDraft = preserveEconomy ? roundsInput?.text ?? roundsDraft : null;
+            jailFeeDraft = preserveEconomy ? jailFeeInput?.text ?? jailFeeDraft : null;
+            debtRoundsDraft = preserveEconomy ? debtRoundsInput?.text ?? debtRoundsDraft : null;
 
             Hide();
             displayed = room;
@@ -101,7 +108,7 @@ namespace Perimeter
             UnityEngine.Object.Destroy(root.gameObject);
             root = null;
             settingsScroll = null;
-            cashInput = bonusInput = roundsInput = null;
+            cashInput = bonusInput = roundsInput = jailFeeInput = debtRoundsInput = null;
         }
 
         private void DrawHeader(RoomSnapshot room, Vector2 size)
@@ -140,8 +147,11 @@ namespace Perimeter
                 if (room.economy != null)
                 {
                     ui.Label(panel, "Экономика и длительность", 16, 363, 318, 24, 13, Muted);
-                    ui.Label(panel, $"Старт {room.economy.startingCash} кр. · за круг +{room.economy.lapBonus} кр.\n"
-                        + $"Лимит раундов: {room.economy.roundLimit}", 16, 391, 318, 77, 16, Ink, FontStyle.Bold, TextAnchor.UpperLeft);
+                    var limit = room.economy.roundLimit == 0 ? "До победы" : $"Лимит · {room.economy.roundLimit} раундов";
+                    ui.Label(panel, $"Старт {room.economy.startingCash} тыс. $ · круг +{room.economy.lapBonus} тыс. $\n"
+                        + $"Выход из тюрьмы · {room.economy.jailFee} тыс. $\n"
+                        + $"На погашение долга · {room.economy.debtGraceRounds} раунда\n"
+                        + limit, 16, 391, 318, 106, 15, Ink, FontStyle.Bold, TextAnchor.UpperLeft);
                 }
             }
 
@@ -196,25 +206,29 @@ namespace Perimeter
 
         private float DrawEconomy(RectTransform panel, RoomSnapshot room, float y)
         {
-            ui.Label(panel, "Экономика и длительность", 0, y + 6, 318, 25, 13, Muted);
+            ui.Label(panel, "Экономика и длительность · суммы в тыс. $", 0, y + 6, 318, 25, 13, Muted);
             cashInput = EconomyField(panel, "Стартовый баланс (100–10000)", cashDraft ?? room.economy.startingCash.ToString(), y + 36, 5);
             bonusInput = EconomyField(panel, "За круг (0–3000)", bonusDraft ?? room.economy.lapBonus.ToString(), y + 72, 4);
-            roundsInput = EconomyField(panel, "Лимит раундов (1–100)", roundsDraft ?? room.economy.roundLimit.ToString(), y + 108, 3);
-            var hint = ui.Label(panel, "", 0, y + 143, 318, 32, 13, Coral);
-            ActionButton(panel, "Сохранить параметры", 0, y + 175, 318, 34, Amber, Background, !controller.Busy, () =>
+            roundsInput = EconomyField(panel, "Лимит раундов (0 — до победы)", roundsDraft ?? room.economy.roundLimit.ToString(), y + 108, 3);
+            jailFeeInput = EconomyField(panel, "Выход из тюрьмы (0–10000)", jailFeeDraft ?? room.economy.jailFee.ToString(), y + 144, 5);
+            debtRoundsInput = EconomyField(panel, "Раунды на погашение (1–20)", debtRoundsDraft ?? room.economy.debtGraceRounds.ToString(), y + 180, 2);
+            var hint = ui.Label(panel, "", 0, y + 215, 318, 32, 13, Coral);
+            ActionButton(panel, "Сохранить параметры", 0, y + 247, 318, 34, Amber, Background, !controller.Busy, () =>
             {
                 if (!int.TryParse(cashInput.text, out var cash) || cash < 100 || cash > 10000
                     || !int.TryParse(bonusInput.text, out var bonus) || bonus < 0 || bonus > 3000
-                    || !int.TryParse(roundsInput.text, out var rounds) || rounds < 1 || rounds > 100)
+                    || !int.TryParse(roundsInput.text, out var rounds) || rounds < 0 || rounds > 100
+                    || !int.TryParse(jailFeeInput.text, out var fee) || fee < 0 || fee > 10000
+                    || !int.TryParse(debtRoundsInput.text, out var grace) || grace < 1 || grace > 20)
                 {
                     hint.text = "Проверьте диапазоны значений.";
                     return;
                 }
 
                 execute(new RoomCommand(RoomAction.Economy, room.code)
-                    { startingCash = cash, lapBonus = bonus, roundLimit = rounds });
+                    { startingCash = cash, lapBonus = bonus, roundLimit = rounds, jailFee = fee, debtGraceRounds = grace });
             });
-            return y + 222;
+            return y + 294;
         }
 
         private InputField EconomyField(RectTransform panel, string title, string initial, float y, int digits)
@@ -350,13 +364,16 @@ namespace Perimeter
             "incomplete_teams" => "Для старта нужны полностью укомплектованные команды.",
             "player_count" => "Для старта нужно от 2 до 10 игроков.",
             "players_not_ready" => "Ждём готовности всех участников.",
-            "invalid_economy" => "Проверьте значения баланса, выплаты и лимита раундов.",
+            "invalid_economy" => "Проверьте значения параметров экономики.",
             "match_changed" => "Состояние партии изменилось. Обновляем поле.",
             "not_your_turn" => "Сейчас ход другого игрока.",
             "invalid_match_action" => "Это действие недоступно на текущем шаге.",
             "match_not_started" => "Партия ещё не началась.",
             "match_finished" => "Партия завершена.",
             "match_eliminated" => "Игрок уже выбыл.",
+            "invalid_mortgage" => "Эта клетка недоступна для залога или выкупа.",
+            "insufficient_funds" => "На это действие не хватает денег.",
+            "jail_payment_due" => "Погасите плату за выход из тюрьмы.",
             "too_many_attempts" => "Слишком много запросов. Попробуйте позже.",
             _ => "Не удалось связаться с комнатой. Попробуйте снова."
         };

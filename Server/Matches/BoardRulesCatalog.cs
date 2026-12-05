@@ -33,6 +33,7 @@ internal sealed class BoardRulesCatalog : IBoardRulesCatalog
         if (data?.Cells == null || data.SideLength < 3 || data.Cells.Length != expectedCount
             || (data.SideLength - 1) * 4 != expectedCount
             || data.Cells.Any(cell => cell == null || string.IsNullOrWhiteSpace(cell.Id) || !cell.IsValid)
+            || data.Cells.Count(cell => cell.EffectId == "penalty") != 1
             || data.Cells.Select(cell => cell.Id).Distinct(StringComparer.Ordinal).Count() != expectedCount)
             throw new InvalidOperationException($"Invalid board rules: {name}.");
 

@@ -9,6 +9,9 @@
 /Server/bin/
 /Server/obj/
 /Server/App_Data/
+.env
+.env.*
+!.env.example
 /Server.Tests/bin/
 /Server.Tests/obj/
 /Server.Tests/TestResults/

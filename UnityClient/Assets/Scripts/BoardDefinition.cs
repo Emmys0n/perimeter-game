@@ -19,7 +19,8 @@ namespace Perimeter
     internal sealed class BoardDefinition
     {
         public const string ClassicRuleset = "classic-v1";
-        public const string PerimeterRuleset = "perimeter-v2";
+        public const string PerimeterLegacyRuleset = "perimeter-v2";
+        public const string PerimeterRuleset = "perimeter-v3";
 
         public BoardDefinition(int sideLength, IEnumerable<string> groups, IEnumerable<BoardCell> cells, bool clockwiseFromTopLeft = false)
         {

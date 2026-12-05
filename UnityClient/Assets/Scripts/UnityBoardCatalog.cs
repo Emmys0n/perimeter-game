@@ -7,21 +7,20 @@ namespace Perimeter
 {
     internal sealed class UnityBoardCatalog : IBoardCatalog
     {
-        private readonly Dictionary<BoardLayout, BoardDefinition> boards = new();
+        private readonly Dictionary<(BoardLayout Layout, string Version), BoardDefinition> boards = new();
 
         public BoardDefinition Load(BoardLayout layout, string rulesetVersion = BoardDefinition.ClassicRuleset)
         {
-            var expectedVersion = layout == BoardLayout.Perimeter ? BoardDefinition.PerimeterRuleset : BoardDefinition.ClassicRuleset;
-            if (rulesetVersion != expectedVersion)
-                throw new NotSupportedException($"Unsupported board ruleset: {rulesetVersion}");
-            if (boards.TryGetValue(layout, out var board)) return board;
+            var key = (layout, rulesetVersion);
+            if (boards.TryGetValue(key, out var board)) return board;
 
-            var resource = layout switch
+            var resource = key switch
             {
-                BoardLayout.Compact => "BoardCompact",
-                BoardLayout.Large => "BoardLarge",
-                BoardLayout.Perimeter => "BoardPerimeter",
-                _ => throw new ArgumentOutOfRangeException(nameof(layout))
+                (BoardLayout.Compact, BoardDefinition.ClassicRuleset) => "BoardCompact",
+                (BoardLayout.Large, BoardDefinition.ClassicRuleset) => "BoardLarge",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterLegacyRuleset) => "BoardPerimeter",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardPerimeterEvents",
+                _ => throw new NotSupportedException($"Unsupported board ruleset: {layout}/{rulesetVersion}")
             };
 
             var asset = Resources.Load<TextAsset>(resource);
@@ -35,7 +34,7 @@ namespace Perimeter
             try
             {
                 board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell), config.clockwiseFromTopLeft);
-                boards.Add(layout, board);
+                boards.Add(key, board);
                 return board;
             }
             catch (ArgumentException exception)

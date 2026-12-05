@@ -3,7 +3,7 @@ using Perimeter.Server.Cosmetics;
 namespace Perimeter.Server.Matches;
 
 internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchOptions options, MatchState state,
-    string corner = "park", Func<int, int>? choose = null)
+    string corner = "park", Func<int, int>? choose = null, IReadOnlyList<ChanceCard>? chanceCards = null)
 {
     public MatchState State { get; private set; } = state;
     private MatchPlayerState Current => State.Players[State.TurnIndex];
@@ -118,23 +118,30 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         Move(dice);
     }
 
-    private void SendToJail(string reason)
+    private void SendToJail(string reason, string? title = null)
     {
         var position = Enumerable.Range(0, board.Count).First(index => board[index].EffectId == "penalty");
         UpdateCurrent(Current with { Position = position, Jailed = true, JailAttempts = 0, ReleaseRoll = null });
-        Log(reason);
+        Log(reason, title: title);
         EndTurn();
     }
 
-    private void Move(DiceRoll roll)
+    private void Move(DiceRoll roll) => MoveBy(roll.First + roll.Second, true, "roll");
+
+    private void MoveBy(int steps, bool allowChance, string kind, string? title = null)
     {
-        var distance = Current.Position + roll.First + roll.Second;
-        var position = distance % board.Count;
+        var distance = Current.Position + steps;
+        var position = (distance + board.Count) % board.Count;
         var bonus = distance / board.Count * options.LapBonus;
         UpdateCurrent(Current with { Position = position, Balance = Current.Balance + bonus });
         SettleDebts();
-        Log("roll", bonus);
+        Log(kind, bonus, title: title);
+        ResolveLanding(allowChance);
+    }
 
+    private void ResolveLanding(bool allowChance)
+    {
+        var position = Current.Position;
         if (board[position].EffectId == "room-corner" || (position == 0 && board[position].EffectId == "park"))
         {
             if (corner == "roulette")
@@ -165,6 +172,11 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         }
 
         if (tile.EffectId == "fee") Charge(options.BoardFee, null, MatchDebtPurpose.BoardFee);
+        if (tile.EffectId == "event" && allowChance && chanceCards is { Count: > 0 })
+        {
+            PlayChance(chanceCards[Choose(chanceCards.Count)]);
+            return;
+        }
 
         var ownership = Array.Find(State.Properties, entry => entry.Position == position);
         if (tile.IsProperty && ownership == null)
@@ -197,10 +209,10 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         AfterLanding();
     }
 
-    private void Award(int amount, string kind)
+    private void Award(int amount, string kind, string? title = null)
     {
         UpdateCurrent(Current with { Balance = Current.Balance + amount });
-        Log(kind, amount);
+        Log(kind, amount, title: title);
         SettleDebts();
     }
 
@@ -309,7 +321,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
                 {
                     var creditor = State.Players[index];
                     State.Players[index] = creditor with { Balance = creditor.Balance + payment };
-                    Log("rent", payment, debt.Position);
+                    Log(debt.Purpose == MatchDebtPurpose.ChancePayment ? "chance_payment" : "rent", payment, debt.Position);
                 }
             }
             else if (debt.Purpose == MatchDebtPurpose.BoardFee)
@@ -396,8 +408,8 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
 
     private void UpdateCurrent(MatchPlayerState player) => State.Players[State.TurnIndex] = player;
 
-    private void Log(string kind, int amount = 0, int? position = null) =>
-        AddEvent(new MatchEvent(kind, Current.Seat, position ?? Current.Position, amount));
+    private void Log(string kind, int amount = 0, int? position = null, string? title = null) =>
+        AddEvent(new MatchEvent(kind, Current.Seat, position ?? Current.Position, amount, title));
 
     private void AddEvent(MatchEvent entry)
     {
@@ -416,8 +428,8 @@ internal sealed record DiceRoll(int First, int Second)
 internal sealed record MatchPlayerState(int Seat, int Team, int Position, int Balance, bool Eliminated,
     bool Jailed = false, int JailAttempts = 0, DiceRoll? ReleaseRoll = null, CosmeticSelection? Skins = null);
 internal sealed record PropertyOwner(int Position, int Seat, bool Mortgaged = false, int Level = 0);
-internal sealed record MatchEvent(string Kind, int Seat, int Position, int Amount);
-internal enum MatchDebtPurpose { Unspecified, Rent, Jail, BoardFee, Roulette }
+internal sealed record MatchEvent(string Kind, int Seat, int Position, int Amount, string? Title = null);
+internal enum MatchDebtPurpose { Unspecified, Rent, Jail, BoardFee, Roulette, ChanceFee, ChancePayment }
 internal sealed record MatchDebt(int Seat, int? CreditorSeat, int Position, int Amount, int DueRound,
     MatchDebtPurpose Purpose = MatchDebtPurpose.Unspecified)
 {

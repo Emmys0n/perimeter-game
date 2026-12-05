@@ -79,7 +79,9 @@ namespace Perimeter
             var tile = ui.Panel(edge, "Лицевая сторона", 1.5f, 1.5f, width, height, faceColor);
 
             var label = labelOverride ?? skin.CellLabel(cell);
-            if (!cell.IsProperty && cell.EffectId == "fee")
+            if (cell.EffectId == "penalty")
+                DrawJail(tile, width, height);
+            else if (!cell.IsProperty && cell.EffectId == "fee")
                 ui.Label(tile, "$", 2, 0, width - 4, height, 19, Hex("#247967"), FontStyle.Bold, TextAnchor.MiddleCenter);
             else if (cell.EffectId == "event")
                 DrawIcon(tile, cell, activeCorner, 3, 3, width - 6, height - 6);
@@ -108,6 +110,14 @@ namespace Perimeter
 
             float Depth(int coordinate) => coordinate == 0 || coordinate == last ? cornerDepth : regular;
             float Origin(int coordinate) => coordinate == 0 ? 0 : cornerDepth + (coordinate - 1) * regular;
+        }
+
+        private void DrawJail(RectTransform tile, float width, float height)
+        {
+            var face = ui.Box(tile, "Тюрьма и отдых", 0, 0, width, height).gameObject.AddComponent<BoardJail>();
+            face.raycastTarget = false;
+            TileLabel(tile, "ОТДЫХ", width * .43f, height * .35f, width * .55f, height * .18f, 8);
+            TileLabel(tile, "ТЮРЬМА", width * .24f, height * .79f, width * .45f, height * .18f, 8);
         }
 
         private void TileLabel(RectTransform tile, string label, float x, float y, float width, float height, int size)

@@ -133,6 +133,7 @@ namespace Perimeter
         public int seat;
         public int position;
         public int amount;
+        public string title;
     }
 
     [Serializable]

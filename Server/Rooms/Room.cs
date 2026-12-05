@@ -155,7 +155,8 @@ internal sealed class Room
         if (Revision != expectedRevision) return "match_changed";
         if (Member(accountId) is not { Active: true, Seat: { } seat }) return "not_in_room";
 
-        var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state, Settings.Corner, choose);
+        var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state, Settings.Corner, choose,
+            boards.GetEvents(configuration));
         var error = apply(match, seat);
         if (error != null) return error;
         Game = match.State;

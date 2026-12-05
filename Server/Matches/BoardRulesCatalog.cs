@@ -6,28 +6,33 @@ namespace Perimeter.Server.Matches;
 internal interface IBoardRulesCatalog
 {
     IReadOnlyList<TileRule> Get(MatchConfiguration configuration);
+    IReadOnlyList<ChanceCard> GetEvents(MatchConfiguration configuration);
 }
 
 internal sealed class BoardRulesCatalog : IBoardRulesCatalog
 {
-    private readonly IReadOnlyDictionary<(string Version, string Layout), IReadOnlyList<TileRule>> boards =
-        new Dictionary<(string, string), IReadOnlyList<TileRule>>
+    private readonly IReadOnlyDictionary<(string Version, string Layout), BoardRules> boards =
+        new Dictionary<(string, string), BoardRules>
     {
         [(MatchConfiguration.ClassicVersion, "compact")] = Read("BoardCompact", 32),
         [(MatchConfiguration.ClassicVersion, "large")] = Read("BoardLarge", 48),
-        [(MatchConfiguration.PerimeterVersion, "perimeter")] = Read("BoardPerimeter", 40, true)
+        [(MatchConfiguration.PerimeterLegacyVersion, "perimeter")] = Read("BoardPerimeter", 40, true),
+        [(MatchConfiguration.PerimeterVersion, "perimeter")] = Read("BoardPerimeterEvents", 40, true, true)
     };
 
-    public IReadOnlyList<TileRule> Get(MatchConfiguration configuration)
+    public IReadOnlyList<TileRule> Get(MatchConfiguration configuration) => Find(configuration).Tiles;
+    public IReadOnlyList<ChanceCard> GetEvents(MatchConfiguration configuration) => Find(configuration).Events;
+
+    private BoardRules Find(MatchConfiguration configuration)
     {
         if (!boards.TryGetValue((configuration.RulesetVersion, configuration.Layout), out var board) ||
-            board.Count != configuration.CellCount)
+            board.Tiles.Count != configuration.CellCount)
             throw new InvalidOperationException("The saved match uses an unsupported board.");
 
         return board;
     }
 
-    private static IReadOnlyList<TileRule> Read(string name, int expectedCount, bool standard = false)
+    private static BoardRules Read(string name, int expectedCount, bool standard = false, bool withEvents = false)
     {
         using var stream = typeof(BoardRulesCatalog).Assembly.GetManifestResourceStream($"Perimeter.Boards.{name}.json")
             ?? throw new InvalidOperationException($"Missing board rules: {name}.");
@@ -44,10 +49,16 @@ internal sealed class BoardRulesCatalog : IBoardRulesCatalog
             data.Cells.Where(cell => cell.IsProperty).Any(cell => cell.BranchCost <= 0)))
             throw new InvalidOperationException($"Invalid corners or branch rules: {name}.");
 
-        return Array.AsReadOnly(data.Cells);
+        var cards = data.EventCards ?? [];
+        if (withEvents && (cards.Length == 0 || cards.Any(card => card == null || !card.IsValid(expectedCount)) ||
+            cards.Select(card => card.Id).Distinct(StringComparer.Ordinal).Count() != cards.Length))
+            throw new InvalidOperationException($"Invalid chance cards: {name}.");
+
+        return new BoardRules(Array.AsReadOnly(data.Cells), Array.AsReadOnly(cards));
     }
 
-    private sealed record BoardFile(int SideLength, TileRule[] Cells);
+    private sealed record BoardFile(int SideLength, TileRule[] Cells, ChanceCard[]? EventCards = null);
+    private sealed record BoardRules(IReadOnlyList<TileRule> Tiles, IReadOnlyList<ChanceCard> Events);
 }
 
 internal sealed record TileRule(string Id, string? Group, int Price, int Rent, string? EffectId,

@@ -63,7 +63,7 @@ namespace Perimeter
             {
                 (BoardDefinition.ClassicRuleset, "compact") => BoardLayout.Compact,
                 (BoardDefinition.ClassicRuleset, "large") => BoardLayout.Large,
-                (BoardDefinition.PerimeterRuleset, "perimeter") => BoardLayout.Perimeter,
+                (BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterLegacyRuleset, "perimeter") => BoardLayout.Perimeter,
                 _ => null
             };
             if (!layout.HasValue)
@@ -159,7 +159,8 @@ namespace Perimeter
                         cosmeticView.Cell(tile.Art, cosmetics.CellsFor(style?.cells), tile.ArtSize, tile.ArtHeight);
                     if (property != null)
                         tiles.DrawBranches(tile.Art, property.level, 2, 1, tile.ArtSize - 4, property.level == 5 ? 12 : 8);
-                    DrawTokens(tile.Art, game, skin, index, tile.ArtSize, tile.ArtHeight, cell.EffectId == "penalty");
+                    DrawTokens(tile.Art, game, skin, index, tile.ArtSize, tile.ArtHeight,
+                        definition.ClockwiseFromTopLeft && cell.EffectId == "penalty", property?.level ?? 0);
                 }
             }
             RenderCenter();
@@ -297,6 +298,9 @@ namespace Perimeter
                 {
                     "start" => $"За полный круг начисляется {Money(room.economy.lapBonus)}.",
                     "fee" => "Сбор " + Money(room.economy.boardFee),
+                    "penalty" when standard => "Верхняя половина — отдых для посетителей. Нижняя — тюрьма для задержанных.",
+                    "event" when room.rulesetVersion == BoardDefinition.PerimeterRuleset =>
+                        "При остановке выпадает случайное событие. Оно может изменить баланс, переместить фишку или затронуть соперников.",
                     _ => IsSelectedCorner(cell, index) ? DescribeCorner(room) : skin.CellDescription(cell)
                 };
                 ui.Label(card, description, 14, 174, size - 28, size - 184, 15,
@@ -321,20 +325,34 @@ namespace Perimeter
             _ => "Остановка без дополнительного действия."
         };
 
-        private void DrawTokens(RectTransform tile, RoomGame game, BoardSkin skin, int position, float width, float height, bool jail)
+        private void DrawTokens(RectTransform tile, RoomGame game, BoardSkin skin, int position, float width, float height,
+            bool jail, int level)
         {
             var occupants = game.players.Where(player => !player.eliminated && player.position == position).ToArray();
-            var tokenSize = occupants.Length > 5 ? 5f : 7f;
-            var columns = Mathf.Max(1, Mathf.FloorToInt((width - 4) / (tokenSize + 1)));
+            var tokenSize = Mathf.Min(occupants.Length <= 2 ? 17f : occupants.Length <= 6 ? 12f : 9f, Mathf.Min(width, height) / 2);
+            var spacing = tokenSize + 1;
+            var columns = Mathf.Max(1, Mathf.FloorToInt((width - 4) / spacing));
+            var top = level == 0 ? 2 : level == 5 ? 16 : 12;
             var visitors = 0;
             var inmates = 0;
             foreach (var player in occupants)
             {
-                var imprisoned = jail && player.jailed;
-                var rowIndex = imprisoned ? inmates++ : visitors++;
-                var y = imprisoned ? 2 + rowIndex / columns * (tokenSize + 1) : height - tokenSize - 2 - rowIndex / columns * (tokenSize + 1);
-                ui.Surface(tile, "Фишка " + (player.seat + 1), 2 + rowIndex % columns * (tokenSize + 1), y,
-                    tokenSize, tokenSize, Hex(skin.TokenColor(player.seat)));
+                var index = jail && player.jailed ? inmates++ : visitors++;
+                var (x, y) = jail ? JailPosition(index, player.jailed) :
+                    (2 + index % columns * spacing, Mathf.Min(top + index / columns * spacing, height - tokenSize - 2));
+                var pawn = ui.Box(tile, "Фишка " + (player.seat + 1), x, y, tokenSize, tokenSize)
+                    .gameObject.AddComponent<BoardPawn>();
+                pawn.color = Hex(skin.TokenColor(player.seat));
+                pawn.raycastTarget = false;
+            }
+
+            (float X, float Y) JailPosition(int index, bool imprisoned)
+            {
+                var diagonal = 0;
+                while (index > diagonal) index -= ++diagonal;
+                var x = 3 + index * spacing;
+                var y = (imprisoned ? 11 : 3) + (diagonal - index) * spacing;
+                return imprisoned ? (x, height - tokenSize - y) : (width - tokenSize - x, y);
             }
         }
 
@@ -471,6 +489,11 @@ namespace Perimeter
                 "fee_debt" => $"{player} должен {Money(last.amount)} за сбор",
                 "jackpot" => $"{player} получил джекпот {Money(last.amount)}",
                 "teleport" => $"{player} перенесён на «{tile}»",
+                "chance_credit" or "chance_collect" => $"{player} · {last.title} · +{Money(last.amount)}",
+                "chance_fee" or "chance_pay" => $"{player} · {last.title} · расход {Money(last.amount)}",
+                "chance_payment" => $"{player} выплатил {Money(last.amount)} по событию",
+                "chance_move" => $"{player} · {last.title} → «{tile}»" + (last.amount > 0 ? " · за круг +" + Money(last.amount) : ""),
+                "chance_jail" => $"{player} · {last.title} → тюрьма",
                 "roulette_win" => $"{player} выиграл {Money(last.amount)}",
                 "roulette_loss" => $"{player} получил штраф {Money(last.amount)}",
                 "trade" => $"{player} принял сделку",

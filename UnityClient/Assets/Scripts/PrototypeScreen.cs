@@ -13,7 +13,6 @@ namespace Perimeter
         private const float HeaderHeight = 68;
         private const float ContentTop = 82;
         private const float BoardLeft = 254;
-        private const int InitialCell = 1;
         private Color Background => Hex(skin.Palette.background);
         private Color Panel => Hex(skin.Palette.panel);
         private Color Raised => Hex(skin.Palette.raised);
@@ -24,6 +23,7 @@ namespace Perimeter
         private Color Mint => Hex(skin.Palette.positive);
 
         private PrototypeUi ui;
+        private BoardTileView tiles;
         private Camera backgroundCamera;
         private IBoardSkinCatalog skins;
         private BoardSkin skin;
@@ -37,13 +37,14 @@ namespace Perimeter
         private DemoMatch large;
         private DemoMatch match;
         private Image[] tileEdges;
-        private int selectedCell = InitialCell;
+        private int selectedCell = -1;
         private float width;
         private ConnectionProbeStatus networkStatus;
 
         internal void Initialize(IBoardCatalog boards, IBoardSkinCatalog boardSkins, IConnectionProbe connectionProbe)
         {
             ui = new PrototypeUi();
+            tiles = new BoardTileView(ui);
             skins = boardSkins;
             skin = skins.Get(BoardSkin.DefaultId);
             compact = new DemoMatch(boards.Load(BoardLayout.Compact), BoardLayout.Compact);
@@ -147,7 +148,7 @@ namespace Perimeter
             {
                 if (match == target) return;
                 match = target;
-                selectedCell = InitialCell;
+                selectedCell = -1;
                 Rebuild();
             });
         }
@@ -219,52 +220,33 @@ namespace Perimeter
 
             for (var index = 0; index < match.Board.Cells.Count; index++)
             {
-                var position = match.Board.GridPosition(index);
-                var edge = ui.Panel(board, $"Cell {index + 1}", 1 + position.X * step, 1 + position.Y * step,
-                    step - 2, step - 2, index == selectedCell ? Amber : Line);
-                tileEdges[index] = edge.GetComponent<Image>();
-                DrawCell(edge, index, step - 4);
                 var capturedIndex = index;
-                ui.Button(edge, () => SelectCell(capturedIndex));
+                var owner = match.Owner(index);
+                var tile = tiles.Draw(board, match.Board, index, step, skin, owner == null ? null : owner.Number - 1,
+                    index == selectedCell, () => SelectCell(capturedIndex));
+                tileEdges[index] = tile.Border;
+                DrawCellTokens(tile.Art, index, tile.ArtWidth, tile.ArtHeight);
             }
         }
 
-        private void DrawCell(RectTransform edge, int index, float size)
+        private void DrawCellTokens(RectTransform tile, int index, float width, float height)
         {
-            var cell = match.Board.Cells[index];
-            var owner = match.Owner(index);
             var occupants = new List<DemoPlayer>();
             foreach (var player in match.Players)
                 if (player.Position == index) occupants.Add(player);
 
-            var crowded = match.Large && occupants.Count > 4;
-            var accent = Hex(skin.GroupColor(cell.GroupId));
-            var tile = ui.Panel(edge, skin.CellName(cell), 1, 1, size, size, cell.IsProperty ? Raised : Hex(skin.Palette.special));
-
-            ui.Panel(tile, "Group color", 0, 0, size, match.Large ? 3 : 5, accent);
-            if (owner != null)
-                ui.Panel(tile, "Owner color", size - 8, match.Large ? 5 : 7, 5, 5, PlayerColor(owner));
-
-            var labelY = match.Large ? 7 : 12;
-            var priceY = crowded ? 16 : match.Large ? 20 : 29;
-            ui.Label(tile, skin.CellLabel(cell), 1, labelY, size - 2, crowded ? 10 : 13, match.Large ? 9 : 11,
-                Text, FontStyle.Bold, TextAnchor.MiddleCenter);
-            if (cell.IsProperty)
-                ui.Label(tile, Credits(owner == null ? cell.Price : cell.Rent), 1, priceY, size - 2,
-                    crowded ? 11 : 12, match.Large ? 10 : 12, owner == null ? Mint : Amber, FontStyle.Bold, TextAnchor.MiddleCenter);
-
             if (occupants.Count == 0) return;
 
-            var tokenSize = crowded ? 7f : match.Large ? 9f : 13f;
-            var columns = Mathf.FloorToInt(size / (tokenSize + 1));
+            var tokenSize = occupants.Count > 4 ? 6f : match.Large ? 8f : 11f;
+            var columns = Mathf.Max(1, Mathf.FloorToInt((width - 4) / (tokenSize + 1)));
             var rows = Mathf.CeilToInt((float)occupants.Count / columns);
             for (var i = 0; i < occupants.Count; i++)
             {
                 var row = i / columns;
                 var tokensInRow = Mathf.Min(columns, occupants.Count - row * columns);
                 var rowWidth = tokensInRow * (tokenSize + 1) - 1;
-                DrawToken(tile, occupants[i], (size - rowWidth) / 2 + (i % columns) * (tokenSize + 1),
-                    size - 2 - (rows - row) * (tokenSize + 1), tokenSize);
+                DrawToken(tile, occupants[i], (width - rowWidth) / 2 + (i % columns) * (tokenSize + 1),
+                    height - 2 - (rows - row) * (tokenSize + 1), tokenSize);
             }
         }
 
@@ -308,9 +290,15 @@ namespace Perimeter
             Remove(details);
             var x = BoardLeft + BoardSize + 18;
             var panelWidth = width - x - 18;
+            details = ui.Panel(screen, "Cell details", x, ContentTop, panelWidth, BoardSize, Panel);
+            if (selectedCell < 0)
+            {
+                ui.Label(details, "Выберите клетку", 14, 14, panelWidth - 28, 38, 19, Text, FontStyle.Bold);
+                return;
+            }
+
             var cell = match.Board.Cells[selectedCell];
             var owner = match.Owner(selectedCell);
-            details = ui.Panel(screen, "Cell details", x, ContentTop, panelWidth, BoardSize, Panel);
             ui.Label(details, $"Клетка {selectedCell + 1} из {match.Board.Cells.Count}", 14, 14, panelWidth - 28,
                 22, 13, Muted);
             ui.Panel(details, "Group color", 14, 45, panelWidth - 28, 3, Hex(skin.GroupColor(cell.GroupId)));
@@ -332,10 +320,8 @@ namespace Perimeter
             }
 
             ui.Panel(details, "Legend divider", 14, BoardSize - 76, panelWidth - 28, 1, Line);
-            ui.Panel(details, "Purchase legend", 14, BoardSize - 56, 8, 8, Mint);
-            ui.Label(details, "Цена свободной клетки", 32, BoardSize - 63, panelWidth - 46, 22, 12, Muted);
-            ui.Panel(details, "Rent legend", 14, BoardSize - 30, 8, 8, Amber);
-            ui.Label(details, "Аренда занятой клетки", 32, BoardSize - 37, panelWidth - 46, 22, 12, Muted);
+            ui.Label(details, "Свободная клетка · цена покупки", 14, BoardSize - 63, panelWidth - 28, 22, 12, Muted);
+            ui.Label(details, "Занятая клетка · аренда", 14, BoardSize - 37, panelWidth - 28, 22, 12, Muted);
 
             void DrawField(string label, string value, float y, Color color)
             {
@@ -347,10 +333,9 @@ namespace Perimeter
 
         private void SelectCell(int index)
         {
-            if (index == selectedCell) return;
-            tileEdges[selectedCell].color = Line;
-            selectedCell = index;
-            tileEdges[index].color = Amber;
+            if (selectedCell >= 0) tileEdges[selectedCell].color = Line;
+            selectedCell = selectedCell == index ? -1 : index;
+            if (selectedCell >= 0) tileEdges[selectedCell].color = Amber;
             DrawDetails();
         }
 

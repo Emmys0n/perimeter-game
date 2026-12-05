@@ -9,5 +9,8 @@
 /Server/bin/
 /Server/obj/
 /Server/App_Data/
+/Server.Tests/bin/
+/Server.Tests/obj/
+/Server.Tests/TestResults/
 /Build/
 /.local/

@@ -59,7 +59,8 @@ namespace Perimeter
 
             Loaded = true;
             Disconnected = false;
-            if (next?.code != Current?.code) Error = null;
+            if (next?.code != Current?.code || (Error == "match_changed" && next?.revision != Current?.revision))
+                Error = null;
             Current = next;
             Changed?.Invoke();
         }

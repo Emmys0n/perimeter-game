@@ -21,7 +21,7 @@ namespace Perimeter
 
         private readonly PrototypeUi ui;
         private readonly RoomController controller;
-        private readonly IBoardCatalog boards;
+        private readonly RoomMatchBoard matchBoard;
         private readonly IBoardSkinCatalog skins;
         private readonly Action<RoomCommand> execute;
         private RectTransform root;
@@ -34,15 +34,21 @@ namespace Perimeter
         private bool showPreview;
         private bool displayedPreview;
         private float settingsPosition = 1;
+        private InputField cashInput;
+        private InputField bonusInput;
+        private InputField roundsInput;
+        private string cashDraft;
+        private string bonusDraft;
+        private string roundsDraft;
 
         public RoomScreen(PrototypeUi ui, RoomController controller, IBoardCatalog boards, IBoardSkinCatalog skins,
             Action<RoomCommand> execute)
         {
             this.ui = ui;
             this.controller = controller;
-            this.boards = boards;
             this.skins = skins;
             this.execute = execute;
+            matchBoard = new RoomMatchBoard(ui, boards, skins, execute);
         }
 
         public void Render(RectTransform canvas, Vector2 size)
@@ -61,6 +67,15 @@ namespace Perimeter
             else if (settingsScroll != null)
                 settingsPosition = settingsScroll.verticalNormalizedPosition;
 
+            var oldEconomy = displayed?.economy;
+            var economy = room.economy;
+            var preserveEconomy = displayed?.code == room.code && oldEconomy != null && economy != null
+                && oldEconomy.startingCash == economy.startingCash && oldEconomy.lapBonus == economy.lapBonus
+                && oldEconomy.roundLimit == economy.roundLimit;
+            cashDraft = preserveEconomy ? cashInput?.text ?? cashDraft : null;
+            bonusDraft = preserveEconomy ? bonusInput?.text ?? bonusDraft : null;
+            roundsDraft = preserveEconomy ? roundsInput?.text ?? roundsDraft : null;
+
             Hide();
             displayed = room;
             displayedSize = size;
@@ -73,8 +88,8 @@ namespace Perimeter
             var mode = room.modes.FirstOrDefault(option => option.id == room.mode);
             DrawHeader(room, size);
             DrawSettings(room, mode);
-            if (showPreview)
-                DrawPreview(room, size.x - 413);
+            if (showPreview || room.game != null)
+                matchBoard.Draw(root, room, size.x - 413, controller.Busy || controller.Disconnected, RoomNotice());
             else if (mode != null)
                 DrawParticipants(room, mode, size.x - 413);
         }
@@ -86,6 +101,7 @@ namespace Perimeter
             UnityEngine.Object.Destroy(root.gameObject);
             root = null;
             settingsScroll = null;
+            cashInput = bonusInput = roundsInput = null;
         }
 
         private void DrawHeader(RoomSnapshot room, Vector2 size)
@@ -93,7 +109,8 @@ namespace Perimeter
             var header = ui.Panel(root, "Room header", 0, 0, size.x, 119, Panel);
             ui.Panel(header, "Divider", 0, 118, size.x, 1, Line);
             ui.Label(header, "ПЕРИМЕТР", 24, 17, 190, 22, 19, Amber, FontStyle.Bold);
-            ui.Label(header, room.started ? "Партия началась" : "Комната", 24, 52, 275, 44, 30, Ink, FontStyle.Bold);
+            var title = room.game?.phase == "finished" ? "Партия завершена" : room.started ? "Партия" : "Комната";
+            ui.Label(header, title, 24, 52, 275, 44, 30, Ink, FontStyle.Bold);
 
             ui.Label(header, "Код комнаты", 320, 35, 160, 19, 13, Muted);
             ui.Label(header, room.code, 320, 56, 158, 34, 23, Ink, FontStyle.Bold);
@@ -120,8 +137,15 @@ namespace Perimeter
                 Detail(panel, "Скин поля", skins.Get(room.theme).Name, 139);
                 Detail(panel, "Нижний правый угол", ChoiceName(room.corners, room.corner, room.corner), 213);
                 Detail(panel, "Размер поля", FieldLabel(room), 287);
+                if (room.economy != null)
+                {
+                    ui.Label(panel, "Экономика и длительность", 16, 363, 318, 24, 13, Muted);
+                    ui.Label(panel, $"Старт {room.economy.startingCash} кр. · за круг +{room.economy.lapBonus} кр.\n"
+                        + $"Лимит раундов: {room.economy.roundLimit}", 16, 391, 318, 77, 16, Ink, FontStyle.Bold, TextAnchor.UpperLeft);
+                }
             }
 
+            if (room.game != null) return;
             ActionButton(panel, showPreview ? "Показать участников" : "Посмотреть поле", 16, 501, 318, 36,
                 Raised, Ink, true, () =>
                 {
@@ -157,7 +181,9 @@ namespace Perimeter
             y = DrawChoices(content, "Нижний правый угол", room.corners, room.corner, y, id =>
                 execute(new RoomCommand(RoomAction.Settings, room.code) { corner = id }));
             ui.Label(content, FieldLabel(room), 0, y + 4, 318, 29, 15, Mint, FontStyle.Bold);
-            content.sizeDelta = new Vector2(318, Mathf.Max(viewportHeight, y + 36));
+            y += 36;
+            if (room.economy != null) y = DrawEconomy(content, room, y);
+            content.sizeDelta = new Vector2(318, Mathf.Max(viewportHeight, y));
 
             settingsScroll = viewport.gameObject.AddComponent<ScrollRect>();
             settingsScroll.viewport = viewport;
@@ -166,6 +192,38 @@ namespace Perimeter
             settingsScroll.movementType = ScrollRect.MovementType.Clamped;
             settingsScroll.scrollSensitivity = 34;
             settingsScroll.verticalNormalizedPosition = Mathf.Clamp01(settingsPosition);
+        }
+
+        private float DrawEconomy(RectTransform panel, RoomSnapshot room, float y)
+        {
+            ui.Label(panel, "Экономика и длительность", 0, y + 6, 318, 25, 13, Muted);
+            cashInput = EconomyField(panel, "Стартовый баланс (100–10000)", cashDraft ?? room.economy.startingCash.ToString(), y + 36, 5);
+            bonusInput = EconomyField(panel, "За круг (0–3000)", bonusDraft ?? room.economy.lapBonus.ToString(), y + 72, 4);
+            roundsInput = EconomyField(panel, "Лимит раундов (1–100)", roundsDraft ?? room.economy.roundLimit.ToString(), y + 108, 3);
+            var hint = ui.Label(panel, "", 0, y + 143, 318, 32, 13, Coral);
+            ActionButton(panel, "Сохранить параметры", 0, y + 175, 318, 34, Amber, Background, !controller.Busy, () =>
+            {
+                if (!int.TryParse(cashInput.text, out var cash) || cash < 100 || cash > 10000
+                    || !int.TryParse(bonusInput.text, out var bonus) || bonus < 0 || bonus > 3000
+                    || !int.TryParse(roundsInput.text, out var rounds) || rounds < 1 || rounds > 100)
+                {
+                    hint.text = "Проверьте диапазоны значений.";
+                    return;
+                }
+
+                execute(new RoomCommand(RoomAction.Economy, room.code)
+                    { startingCash = cash, lapBonus = bonus, roundLimit = rounds });
+            });
+            return y + 222;
+        }
+
+        private InputField EconomyField(RectTransform panel, string title, string initial, float y, int digits)
+        {
+            ui.Label(panel, title, 0, y, 238, 30, 13, Ink);
+            var field = ui.Field(panel, title, 238, y, 80, 30, Raised, Ink, digits, initial: initial);
+            field.contentType = InputField.ContentType.IntegerNumber;
+            field.interactable = !controller.Busy;
+            return field;
         }
 
         private float DrawChoices(RectTransform panel, string title, RoomChoice[] choices, string selected, float y, Action<string> select)
@@ -187,41 +245,6 @@ namespace Perimeter
             ui.Label(panel, label, 16, y, 318, 21, 13, Muted);
             ui.Label(panel, value, 16, y + 23, 318, 38, 16, Ink, FontStyle.Bold);
             ui.Panel(panel, "Divider", 16, y + 64, 318, 1, Line);
-        }
-
-        private void DrawPreview(RoomSnapshot room, float width)
-        {
-            var skin = skins.Get(room.theme);
-            var palette = skin.Palette;
-            var panel = ui.Panel(root, "Board preview", 389, 139, width, 554, Hex(palette.panel));
-            ui.Label(panel, "Предпросмотр поля · " + skin.Name, 18, 12, width - 36, 34, 20, Hex(palette.ink), FontStyle.Bold);
-            var ruleset = string.IsNullOrEmpty(room.rulesetVersion) ? BoardDefinition.ClassicRuleset : room.rulesetVersion;
-            if (ruleset != BoardDefinition.ClassicRuleset || (room.layout != "compact" && room.layout != "large"))
-            {
-                ui.Label(panel, "Для этого поля нужна другая версия игры.", 18, 50, width - 36, 34, 16, Hex(palette.muted));
-                return;
-            }
-
-            var definition = boards.Load(room.layout == "large" ? BoardLayout.Large : BoardLayout.Compact, ruleset);
-            const float boardSize = 480;
-            var board = ui.Panel(panel, "Board", (width - boardSize) / 2, 54, boardSize, boardSize, Hex(palette.center));
-            var step = boardSize / definition.SideLength;
-            var openingCorner = room.corner == "park" ? null : ChoiceName(room.corners, room.corner, room.corner);
-            for (var index = 0; index < definition.Cells.Count; index++)
-            {
-                var cell = definition.Cells[index];
-                var position = definition.GridPosition(index);
-                var tile = ui.Panel(board, skin.CellName(cell), position.X * step + 1, position.Y * step + 1,
-                    step - 2, step - 2, Hex(cell.IsProperty ? palette.raised : palette.special));
-                ui.Panel(tile, "Group color", 0, 0, step - 2, 3, Hex(skin.GroupColor(cell.GroupId)));
-                var label = index == 0 && openingCorner != null ? openingCorner : skin.CellLabel(cell);
-                var text = ui.Label(tile, label, 0, 4, step - 2, step - 6, definition.SideLength > 9 ? 8 : 10,
-                    Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
-                text.verticalOverflow = VerticalWrapMode.Truncate;
-            }
-
-            ui.Label(board, FieldLabel(room), step, boardSize / 2 - 20, boardSize - 2 * step, 40,
-                24, Hex(palette.accent), FontStyle.Bold, TextAnchor.MiddleCenter);
         }
 
         private static string ChoiceName(RoomChoice[] choices, string id, string fallback) =>
@@ -261,8 +284,7 @@ namespace Perimeter
                 }
             }
 
-            var notice = controller.Error != null ? Message(controller.Error) : controller.Disconnected ? Message("connection")
-                : controller.Busy ? "Обновляем комнату…" : room.started ? null : Message(room.startBlocker);
+            var notice = RoomNotice() ?? (room.started ? null : Message(room.startBlocker));
             ui.Label(panel, notice ?? "", 18, 432, width - 36, 38, 14, controller.Error == null ? Muted : Coral);
 
             if (room.started) return;
@@ -310,6 +332,9 @@ namespace Perimeter
         private static string FieldLabel(RoomSnapshot room) =>
             room.layout == "large" ? $"Большое поле · {room.cellCount} клеток" : $"Компактное поле · {room.cellCount} клетки";
 
+        private string RoomNotice() => controller.Error != null ? Message(controller.Error) : controller.Disconnected ? Message("connection")
+            : controller.Busy ? "Обновляем комнату…" : null;
+
         internal static string Message(string code) => code switch
         {
             null or "" => "",
@@ -325,6 +350,14 @@ namespace Perimeter
             "incomplete_teams" => "Для старта нужны полностью укомплектованные команды.",
             "player_count" => "Для старта нужно от 2 до 10 игроков.",
             "players_not_ready" => "Ждём готовности всех участников.",
+            "invalid_economy" => "Проверьте значения баланса, выплаты и лимита раундов.",
+            "match_changed" => "Состояние партии изменилось. Обновляем поле.",
+            "not_your_turn" => "Сейчас ход другого игрока.",
+            "invalid_match_action" => "Это действие недоступно на текущем шаге.",
+            "match_not_started" => "Партия ещё не началась.",
+            "match_finished" => "Партия завершена.",
+            "match_eliminated" => "Игрок уже выбыл.",
+            "too_many_attempts" => "Слишком много запросов. Попробуйте позже.",
             _ => "Не удалось связаться с комнатой. Попробуйте снова."
         };
 

@@ -3,7 +3,7 @@ using System.Collections;
 
 namespace Perimeter
 {
-    internal enum RoomAction { Create, Join, Settings, Seat, Ready, Start, Leave }
+    internal enum RoomAction { Create, Join, Settings, Economy, Seat, Ready, Start, Move, Leave }
 
     internal interface IRoomApi
     {
@@ -26,6 +26,11 @@ namespace Perimeter
         public string theme;
         public string corner;
         public string layoutPreference;
+        public int startingCash;
+        public int lapBonus;
+        public int roundLimit;
+        public int expectedRevision;
+        public string gameAction;
         public int seat;
         public bool ready;
     }
@@ -57,6 +62,54 @@ namespace Perimeter
         public RoomChoice[] themes;
         public RoomChoice[] corners;
         public RoomChoice[] layouts;
+        public RoomEconomy economy;
+        public RoomGame game;
+    }
+
+    [Serializable]
+    internal sealed class RoomEconomy
+    {
+        public int startingCash;
+        public int lapBonus;
+        public int roundLimit;
+    }
+
+    [Serializable]
+    internal sealed class RoomGame
+    {
+        public int round;
+        public int turnSeat;
+        public string phase;
+        public RoomDice lastRoll;
+        public RoomMatchEvent lastEvent;
+        public RoomProperty[] properties;
+        public RoomMatchPlayer[] players;
+        public int[] winners;
+    }
+
+    [Serializable]
+    internal sealed class RoomDice { public int first; public int second; }
+
+    [Serializable]
+    internal sealed class RoomMatchEvent
+    {
+        public string kind;
+        public int seat;
+        public int position;
+        public int amount;
+    }
+
+    [Serializable]
+    internal sealed class RoomProperty { public int position; public int seat; }
+
+    [Serializable]
+    internal sealed class RoomMatchPlayer
+    {
+        public int seat;
+        public int team;
+        public int position;
+        public int balance;
+        public bool eliminated;
     }
 
     [Serializable]

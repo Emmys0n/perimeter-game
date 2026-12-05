@@ -74,7 +74,7 @@ internal sealed class PerimeterDatabase
 
         foreach (var (name, type) in new[] {
             ("match_layout", "TEXT"), ("match_cells", "INTEGER"), ("ruleset_version", "TEXT"),
-            ("layout_preference", "TEXT NOT NULL DEFAULT 'auto'")
+            ("layout_preference", "TEXT NOT NULL DEFAULT 'auto'"), ("game_options", "TEXT"), ("game_state", "TEXT")
         })
         {
             if (columns.Contains(name)) continue;

@@ -130,7 +130,7 @@ internal sealed class Room
         if (Started) return "room_started";
         var reason = StartBlocker();
         if (reason != null) return reason;
-        Match = MatchConfiguration.Classic(Mode, members.Count, Settings.LayoutPreference);
+        Match = MatchConfiguration.Perimeter;
         Game = CreateGame();
         Revision++;
         return null;
@@ -190,7 +190,7 @@ internal sealed class Room
     {
         var viewer = Member(accountId)!;
         var activeCount = members.Count(member => member.Active);
-        var configuration = Match ?? MatchConfiguration.Classic(Mode, activeCount, Settings.LayoutPreference);
+        var configuration = Match ?? MatchConfiguration.Perimeter;
         return new RoomSnapshot(Code, Mode.Id, Settings.Theme, Settings.Corner, Started, Revision,
             configuration.Layout, configuration.CellCount, configuration.RulesetVersion, Settings.LayoutPreference, activeCount, accountId == HostId,
             viewer.Seat ?? -1, viewer.Ready, Started ? null : StartBlocker(),

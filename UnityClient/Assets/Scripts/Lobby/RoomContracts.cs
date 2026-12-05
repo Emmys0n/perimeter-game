@@ -136,7 +136,7 @@ namespace Perimeter
     }
 
     [Serializable]
-    internal sealed class RoomProperty { public int position; public int seat; public bool mortgaged; }
+    internal sealed class RoomProperty { public int position; public int seat; public bool mortgaged; public int level; }
 
     [Serializable]
     internal sealed class RoomMatchPlayer

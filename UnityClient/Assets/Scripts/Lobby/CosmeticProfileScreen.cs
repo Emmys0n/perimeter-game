@@ -38,7 +38,7 @@ namespace Perimeter
             this.catalog = catalog;
             this.run = run;
             this.changed = changed;
-            board = boards.Load(BoardLayout.Compact);
+            board = boards.Load(BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset);
             skin = skins.Get(BoardSkin.DefaultId);
             preview = new MatchCosmeticView(ui);
             tiles = new BoardTileView(ui);
@@ -126,11 +126,9 @@ namespace Perimeter
             {
                 var art = ui.Panel(root, skin.CellName(entries[index]), 33 + index * 130, 90, 116, 106, Hex(palette.raised));
                 var cell = entries[index];
-                if (skin.CellImage(cell) == BoardSkin.DefaultCellImage)
-                    ui.Label(art, skin.CellLabel(cell), 4, 8, 108, 90, 17, Hex(palette.ink),
-                        FontStyle.Bold, TextAnchor.MiddleCenter);
-                else
-                    tiles.DrawArt(art, cell, skin, 4, 4, 108, 98);
+                tiles.DrawIcon(art, cell, null, 16, 9, 84, 62);
+                ui.Label(art, skin.CellLabel(cell), 4, 73, 108, 26, 14, Hex(palette.ink),
+                    FontStyle.Bold, TextAnchor.MiddleCenter);
                 ui.Panel(art, "Group color", 0, 18, 3, 70, Hex(skin.GroupColor(group)));
                 preview.Cell(art, style, 116, 106);
             }

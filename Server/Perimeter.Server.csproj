@@ -10,7 +10,7 @@
     <EmbeddedResource Include="../UnityClient/Assets/Resources/MatchCosmetics.json" LogicalName="Perimeter.MatchCosmetics.json" />
     <EmbeddedResource Include="../UnityClient/Assets/Resources/BoardSkins/*.json"
                       LogicalName="Perimeter.BoardSkins.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../UnityClient/Assets/Resources/BoardCompact.json;../UnityClient/Assets/Resources/BoardLarge.json"
+    <EmbeddedResource Include="../UnityClient/Assets/Resources/BoardCompact.json;../UnityClient/Assets/Resources/BoardLarge.json;../UnityClient/Assets/Resources/BoardPerimeter.json"
                       LogicalName="Perimeter.Boards.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

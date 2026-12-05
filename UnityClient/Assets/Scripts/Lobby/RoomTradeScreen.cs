@@ -135,7 +135,8 @@ namespace Perimeter
             {
                 var property = owned[row];
                 var cell = board.Cells[property.position];
-                var titleText = (property.position + 1) + " · " + skin.CellName(cell);
+                var titleText = CellNumber(board, property.position) + " · " + skin.CellName(cell);
+                if (property.level > 0) titleText += $" · филиалы {property.level}";
                 if (property.mortgaged) titleText += " · залог";
                 var selected = selection.Contains(property.position);
                 var tile = ui.Surface(list, titleText, 3, row * 34 + 2, width - 6, 30, Hex(selected ? palette.accent : palette.raised));
@@ -208,12 +209,14 @@ namespace Perimeter
             foreach (var position in side.properties)
             {
                 var cell = board.Cells[position];
-                ui.Label(panel, $"{position + 1} · {skin.CellName(cell)}", 8, y, width - 16, 21, 13,
+                ui.Label(panel, $"{CellNumber(board, position)} · {skin.CellName(cell)}", 8, y, width - 16, 21, 13,
                     Hex(palette.ink)).verticalOverflow = VerticalWrapMode.Truncate;
                 y += 21;
             }
             return y;
         }
+
+        private static int CellNumber(BoardDefinition board, int position) => board.ClockwiseFromTopLeft ? position : position + 1;
 
         private RectTransform Scroll(RectTransform root, BoardSkin skin, float x, float y, float width, float height, int contentHeight)
         {

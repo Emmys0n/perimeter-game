@@ -236,8 +236,6 @@ namespace Perimeter
             }
 
             var y = 30 + (index + 1) / 2 * 34f;
-            y = DrawChoices(content, "Размер поля", room.layouts, room.layoutPreference, y, id =>
-                execute(new RoomCommand(RoomAction.Settings, room.code) { layoutPreference = id }));
             y = DrawChoices(content, "Скин поля", room.themes, room.theme, y, id =>
                 execute(new RoomCommand(RoomAction.Settings, room.code) { theme = id }));
             y = DrawChoices(content, "Нижний правый угол", room.corners, room.corner, y, id =>
@@ -410,8 +408,12 @@ namespace Perimeter
             ui.Button(action, () => click()).interactable = enabled;
         }
 
-        private static string FieldLabel(RoomSnapshot room) =>
-            room.layout == "large" ? $"Большое поле · {room.cellCount} клеток" : $"Компактное поле · {room.cellCount} клетки";
+        private static string FieldLabel(RoomSnapshot room) => room.layout switch
+        {
+            "perimeter" => "Поле · 40 клеток",
+            "large" => $"Большое поле · {room.cellCount} клеток",
+            _ => $"Компактное поле · {room.cellCount} клетки"
+        };
 
         private string RoomNotice() => controller.Error != null ? Message(controller.Error) : controller.Disconnected ? Message("connection")
             : controller.Busy ? "Обновляем комнату…" : null;
@@ -439,6 +441,10 @@ namespace Perimeter
             "match_finished" => "Партия завершена.",
             "match_eliminated" => "Игрок уже выбыл.",
             "invalid_mortgage" => "Эта клетка недоступна для залога или выкупа.",
+            "invalid_branch" => "На этой клетке сейчас нельзя открыть филиал.",
+            "branch_group_required" => "Для филиала нужно владеть всей группой.",
+            "branch_debt" => "Сначала погасите долг.",
+            "branch_limit" => "На клетке уже пять уровней филиалов.",
             "insufficient_funds" => "На это действие не хватает денег.",
             "jail_payment_due" => "Погасите плату за выход из тюрьмы.",
             "invalid_trade" => "Проверьте деньги и клетки обеих сторон.",

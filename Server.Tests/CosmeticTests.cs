@@ -46,7 +46,7 @@ public sealed class CosmeticTests
         var room = new Room("TESTROOM", 1, "free", "city", "park", "compact", MatchOptions.Default,
             null, null, 0, members);
         Assert.IsNull(room.Start(1));
-        Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, boards, () => new DiceRoll(1, 1)));
+        Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, boards, () => new DiceRoll(3, 3)));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.End, boards, () => throw new AssertFailedException()));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, boards, () => new DiceRoll(1, 1)));
         var game = room.Snapshot(2).Game!;

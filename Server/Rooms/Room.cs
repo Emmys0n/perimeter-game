@@ -1,4 +1,5 @@
 using Perimeter.Server.Accounts;
+using Perimeter.Server.Cosmetics;
 using Perimeter.Server.Matches;
 
 namespace Perimeter.Server.Rooms;
@@ -7,12 +8,14 @@ internal sealed class Room
 {
     public const int CodeLength = 8;
     private readonly List<RoomMember> members;
+    private readonly TimeProvider clock;
 
     public Room(string code, long hostId, string mode, string theme, string corner,
         string layoutPreference, MatchOptions economy, MatchConfiguration? match, MatchState? game,
-        int revision, IEnumerable<RoomMember> members)
+        int revision, IEnumerable<RoomMember> members, TimeProvider? clock = null)
     {
         Code = code;
+        this.clock = clock ?? TimeProvider.System;
         HostId = hostId;
         var savedMode = RoomCatalog.FindMode(mode) ?? throw new InvalidOperationException($"Unknown saved room mode '{mode}'.");
         var graceExtension = Math.Max(0, MatchOptions.MinimumDebtGraceRounds - economy.DebtGraceRounds);
@@ -129,8 +132,21 @@ internal sealed class Room
         if (Started) return "room_started";
         var reason = StartBlocker();
         if (reason != null) return reason;
-        Match = MatchConfiguration.Classic(Mode, members.Count, Settings.LayoutPreference);
-        Game = CreateGame();
+        Match = MatchConfiguration.Perimeter;
+        Game = CreateGame() with { StartedAt = clock.GetUtcNow().ToUnixTimeSeconds() };
+        Revision++;
+        return null;
+    }
+
+    public string? SendMessage(long accountId, string? message)
+    {
+        if (Game is not { } state) return "match_not_started";
+        if (Member(accountId) is not { Active: true, Seat: { } seat }) return "not_in_room";
+        var text = message?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 240 || text.Any(char.IsControl)) return "invalid_room_message";
+
+        var sender = state.Players.Single(player => player.Seat == seat);
+        Game = state.Append(new MatchEvent("chat", seat, sender.Position, 0, text));
         Revision++;
         return null;
     }
@@ -154,10 +170,13 @@ internal sealed class Room
         if (Revision != expectedRevision) return "match_changed";
         if (Member(accountId) is not { Active: true, Seat: { } seat }) return "not_in_room";
 
-        var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state, Settings.Corner, choose);
+        var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state, Settings.Corner, choose,
+            boards.GetEvents(configuration));
         var error = apply(match, seat);
         if (error != null) return error;
-        Game = match.State;
+        Game = match.State.Phase == MatchPhase.Finished && state.Phase != MatchPhase.Finished
+            ? match.State with { FinishedAt = clock.GetUtcNow().ToUnixTimeSeconds() }
+            : match.State;
         Revision++;
         return null;
     }
@@ -165,7 +184,7 @@ internal sealed class Room
     private MatchState CreateGame() => ClassicMatch.Create(members.Select(member =>
     {
         var seat = member.Seat ?? throw new InvalidOperationException("A started match has an unseated player.");
-        return new MatchSeat(seat, Mode.Teams ? seat / Mode.TeamSize : seat);
+        return new MatchSeat(seat, Mode.Teams ? seat / Mode.TeamSize : seat, member.Skins);
     }), Settings.Economy);
 
     public string? Leave(long accountId)
@@ -189,7 +208,7 @@ internal sealed class Room
     {
         var viewer = Member(accountId)!;
         var activeCount = members.Count(member => member.Active);
-        var configuration = Match ?? MatchConfiguration.Classic(Mode, activeCount, Settings.LayoutPreference);
+        var configuration = Match ?? MatchConfiguration.Perimeter;
         return new RoomSnapshot(Code, Mode.Id, Settings.Theme, Settings.Corner, Started, Revision,
             configuration.Layout, configuration.CellCount, configuration.RulesetVersion, Settings.LayoutPreference, activeCount, accountId == HostId,
             viewer.Seat ?? -1, viewer.Ready, Started ? null : StartBlocker(),
@@ -204,9 +223,10 @@ internal sealed class Room
                     return new RoomMatchPlayer(player.Seat, player.Team, player.Position, player.Balance, player.Eliminated,
                         player.Jailed, player.JailAttempts, player.ReleaseRoll != null,
                         debts.Any(debt => debt.IsJailFee), debts.Sum(debt => debt.Amount),
-                        debts.Length == 0 ? 0 : debts.Min(debt => debt.DueRound));
+                        debts.Length == 0 ? 0 : debts.Min(debt => debt.DueRound), player.Skins ?? CosmeticSelection.Default);
                 }).ToArray(), Game.Winners, Game.RecentEvents ?? [], Game.Doubles > 0 && Game.Phase == MatchPhase.Roll,
-                Game.Jackpot, (Game.Trades ?? []).Where(trade => viewer.Seat is { } seat && trade.Involves(seat)).ToArray()));
+                Game.Jackpot, (Game.Trades ?? []).Where(trade => viewer.Seat is { } seat && trade.Involves(seat)).ToArray(),
+                Game.LastRollSeat, Game.StartedAt, Game.FinishedAt));
     }
 
     private string? StartBlocker()
@@ -230,7 +250,7 @@ internal sealed class Room
     }
 }
 
-internal sealed record RoomMember(long AccountId, string Login, int? Seat, bool Ready, bool Active);
+internal sealed record RoomMember(long AccountId, string Login, int? Seat, bool Ready, bool Active, CosmeticSelection? Skins = null);
 internal sealed record RoomPlayer(string Login, int Seat, bool Ready, bool Active, bool Host);
 internal sealed record RoomSnapshot(string Code, string Mode, string Theme, string Corner, bool Started, int Revision,
     string Layout, int CellCount, string RulesetVersion, string LayoutPreference, int ActiveCount,
@@ -239,6 +259,6 @@ internal sealed record RoomSnapshot(string Code, string Mode, string Theme, stri
     MatchOptions Economy, RoomGameSnapshot? Game);
 internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
     PropertyOwner[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
-    int Jackpot, MatchTrade[] Trades);
+    int Jackpot, MatchTrade[] Trades, int LastRollSeat, long StartedAt, long FinishedAt);
 internal sealed record RoomMatchPlayer(int Seat, int Team, int Position, int Balance, bool Eliminated, bool Jailed,
-    int JailAttempts, bool HasReleaseRoll, bool WaitingForJailPayment, int Debt, int DebtDueRound);
+    int JailAttempts, bool HasReleaseRoll, bool WaitingForJailPayment, int Debt, int DebtDueRound, CosmeticSelection Skins);

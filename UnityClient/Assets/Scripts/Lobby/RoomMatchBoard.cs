@@ -60,10 +60,12 @@ namespace Perimeter
         {
             var palette = skin.Palette;
             var game = room.game;
-            var board = ui.Panel(panel, "Board cells", left, 54, size, size, Hex(palette.center));
-            var step = size / definition.SideLength;
+            const float margin = BoardTileView.PriceMargin;
+            var gridSize = size - 2 * margin;
+            var board = ui.Panel(panel, "Board cells", left + margin, 54 + margin, gridSize, gridSize, Hex(palette.center));
+            var step = gridSize / definition.SideLength;
             var inset = step + 8;
-            var centerSize = size - 2 * inset;
+            var centerSize = gridSize - 2 * inset;
             var center = ui.Box(board, "Board center", inset, inset, centerSize, centerSize);
             var borders = new Image[definition.Cells.Count];
             RectTransform content = null;
@@ -75,7 +77,7 @@ namespace Perimeter
                 var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, index == selectedCell,
                     () => Select(cellIndex));
                 borders[index] = tile.Border;
-                if (game != null) DrawTokens(tile.Art, game, skin, index, tile.ArtWidth, tile.ArtHeight);
+                if (game != null) DrawTokens(tile.Art, game, skin, index, tile.ArtSize);
             }
             RenderCenter();
 
@@ -157,14 +159,14 @@ namespace Perimeter
             }
         }
 
-        private void DrawTokens(RectTransform tile, RoomGame game, BoardSkin skin, int position, float width, float height)
+        private void DrawTokens(RectTransform tile, RoomGame game, BoardSkin skin, int position, float size)
         {
             var occupants = game.players.Where(player => !player.eliminated && player.position == position).ToArray();
             var tokenSize = occupants.Length > 5 ? 5f : 7f;
-            var columns = Mathf.Max(1, Mathf.FloorToInt((width - 4) / (tokenSize + 1)));
+            var columns = Mathf.Max(1, Mathf.FloorToInt((size - 4) / (tokenSize + 1)));
             for (var i = 0; i < occupants.Length; i++)
                 ui.Panel(tile, "Player " + (occupants[i].seat + 1), 2 + i % columns * (tokenSize + 1),
-                    height - tokenSize - 2 - i / columns * (tokenSize + 1), tokenSize, tokenSize, Hex(skin.TokenColor(occupants[i].seat)));
+                    size - tokenSize - 2 - i / columns * (tokenSize + 1), tokenSize, tokenSize, Hex(skin.TokenColor(occupants[i].seat)));
         }
 
         private void DrawGameControls(RectTransform panel, RoomSnapshot room, BoardSkin skin, BoardDefinition board,

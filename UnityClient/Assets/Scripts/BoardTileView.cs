@@ -9,50 +9,55 @@ namespace Perimeter
 {
     internal sealed class BoardTileView
     {
+        public const float PriceMargin = 16f;
+        private const float PriceGap = 2f;
         private readonly PrototypeUi ui;
         private readonly Dictionary<string, Texture2D> images = new(StringComparer.Ordinal);
 
         public BoardTileView(PrototypeUi ui) => this.ui = ui;
 
-        public (Image Border, RectTransform Art, float ArtWidth, float ArtHeight) Draw(RectTransform board,
+        public (Image Border, RectTransform Art, float ArtSize) Draw(RectTransform board,
             BoardDefinition definition, int index, float step, BoardSkin skin, int? ownerSeat, bool selected, Action select)
         {
             var cell = definition.Cells[index];
             var (x, y) = definition.GridPosition(index);
             var palette = skin.Palette;
+            var edgeSize = step - 2;
             var edge = ui.Panel(board, skin.CellName(cell), x * step + 1, y * step + 1,
-                step - 2, step - 2, Hex(selected ? palette.accent : palette.line));
-            var size = step - 6;
+                edgeSize, edgeSize, Hex(selected ? palette.accent : palette.line));
+            var size = edgeSize - 4;
             var tile = ui.Panel(edge, "Cell face", 2, 2, size, size, Hex(cell.IsProperty ? palette.raised : palette.special));
-            var side = cell.IsProperty ? PriceSide(x, y, definition.SideLength - 1) : BoardSide.None;
-            var price = cell.IsProperty ? cell.Price : (int?)null;
-            if (ownerSeat.HasValue && cell.IsProperty) price = cell.Rent;
-
-            var band = side == BoardSide.None ? 0f : Mathf.Clamp(size * .26f, 9f, 14f);
-            var vertical = side is BoardSide.Left or BoardSide.Right;
-            var artWidth = vertical ? size - band : size;
-            var artHeight = vertical ? size : size - band;
-            var art = ui.Box(tile, "Cell artwork", side == BoardSide.Left ? band : 0, side == BoardSide.Top ? band : 0,
-                artWidth, artHeight);
-            DrawArt(art, cell, skin, 2, 2, artWidth - 4, artHeight - 4);
-
-            if (price.HasValue)
+            DrawArt(tile, cell, skin, 2, 2, size - 4, size - 4);
+            ui.Button(edge, () => select());
+            if (cell.IsProperty)
             {
                 var priceColor = ownerSeat.HasValue ? skin.TokenColor(ownerSeat.Value) : skin.GroupColor(cell.GroupId);
-                var priceX = side == BoardSide.Right ? size - band : 0;
-                var priceY = side == BoardSide.Bottom ? size - band : 0;
-                var strip = ui.Panel(tile, "Price strip", priceX, priceY, vertical ? band : size, vertical ? size : band,
-                    Hex(priceColor));
-                var label = ui.Label(strip, price.Value.ToString(CultureInfo.InvariantCulture), 0, 0,
-                    size, band, size < 42 ? 8 : 10, Hex(palette.background), FontStyle.Bold, TextAnchor.MiddleCenter);
-                label.rectTransform.anchorMin = label.rectTransform.anchorMax = label.rectTransform.pivot = new Vector2(.5f, .5f);
-                label.rectTransform.anchoredPosition = Vector2.zero;
-                if (vertical)
-                    label.rectTransform.localEulerAngles = new Vector3(0, 0, side == BoardSide.Left ? 90 : -90);
+                var price = ownerSeat.HasValue ? cell.Rent : cell.Price;
+                DrawPrice(edge, PriceSide(x, y, definition.SideLength - 1), edgeSize, price, priceColor, palette.background, select);
             }
 
-            ui.Button(edge, () => select());
-            return (edge.GetComponent<Image>(), art, artWidth, artHeight);
+            return (edge.GetComponent<Image>(), tile, size);
+        }
+
+        private void DrawPrice(RectTransform edge, BoardSide side, float length, int price, string background, string ink, Action select)
+        {
+            var band = Mathf.Clamp(length * .24f, 9f, PriceMargin - PriceGap);
+            var vertical = side is BoardSide.Left or BoardSide.Right;
+            var (x, y) = side switch
+            {
+                BoardSide.Top => (0f, -band - PriceGap),
+                BoardSide.Bottom => (0f, length + PriceGap),
+                BoardSide.Left => (-band - PriceGap, 0f),
+                _ => (length + PriceGap, 0f)
+            };
+            var strip = ui.Panel(edge, "Price strip", x, y, vertical ? band : length, vertical ? length : band, Hex(background));
+            var label = ui.Label(strip, price.ToString(CultureInfo.InvariantCulture), 0, 0,
+                length, band, length < 42 ? 8 : 10, Hex(ink), FontStyle.Bold, TextAnchor.MiddleCenter);
+            label.rectTransform.anchorMin = label.rectTransform.anchorMax = label.rectTransform.pivot = new Vector2(.5f, .5f);
+            label.rectTransform.anchoredPosition = Vector2.zero;
+            if (vertical)
+                label.rectTransform.localEulerAngles = new Vector3(0, 0, side == BoardSide.Left ? 90 : -90);
+            ui.Button(strip, () => select());
         }
 
         public void DrawArt(RectTransform parent, BoardCell cell, BoardSkin skin, float x, float y, float width, float height)
@@ -87,6 +92,6 @@ namespace Perimeter
             return x == 0 ? BoardSide.Left : BoardSide.Right;
         }
 
-        private enum BoardSide { None, Top, Right, Bottom, Left }
+        private enum BoardSide { Top, Right, Bottom, Left }
     }
 }

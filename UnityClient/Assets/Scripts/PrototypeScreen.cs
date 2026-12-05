@@ -211,10 +211,12 @@ namespace Perimeter
 
         private void DrawBoard()
         {
-            var board = ui.Panel(screen, "Board", BoardLeft, ContentTop, BoardSize, BoardSize, Line);
-            var step = BoardSize / match.Board.SideLength;
+            const float margin = BoardTileView.PriceMargin;
+            const float gridSize = BoardSize - 2 * margin;
+            var board = ui.Panel(screen, "Board", BoardLeft + margin, ContentTop + margin, gridSize, gridSize, Line);
+            var step = gridSize / match.Board.SideLength;
             var inset = step + 2;
-            var centerSize = BoardSize - 2 * inset;
+            var centerSize = gridSize - 2 * inset;
             DrawCenter(board, inset, centerSize);
             tileEdges = new Image[match.Board.Cells.Count];
 
@@ -225,11 +227,11 @@ namespace Perimeter
                 var tile = tiles.Draw(board, match.Board, index, step, skin, owner == null ? null : owner.Number - 1,
                     index == selectedCell, () => SelectCell(capturedIndex));
                 tileEdges[index] = tile.Border;
-                DrawCellTokens(tile.Art, index, tile.ArtWidth, tile.ArtHeight);
+                DrawCellTokens(tile.Art, index, tile.ArtSize);
             }
         }
 
-        private void DrawCellTokens(RectTransform tile, int index, float width, float height)
+        private void DrawCellTokens(RectTransform tile, int index, float size)
         {
             var occupants = new List<DemoPlayer>();
             foreach (var player in match.Players)
@@ -238,15 +240,15 @@ namespace Perimeter
             if (occupants.Count == 0) return;
 
             var tokenSize = occupants.Count > 4 ? 6f : match.Large ? 8f : 11f;
-            var columns = Mathf.Max(1, Mathf.FloorToInt((width - 4) / (tokenSize + 1)));
+            var columns = Mathf.Max(1, Mathf.FloorToInt((size - 4) / (tokenSize + 1)));
             var rows = Mathf.CeilToInt((float)occupants.Count / columns);
             for (var i = 0; i < occupants.Count; i++)
             {
                 var row = i / columns;
                 var tokensInRow = Mathf.Min(columns, occupants.Count - row * columns);
                 var rowWidth = tokensInRow * (tokenSize + 1) - 1;
-                DrawToken(tile, occupants[i], (width - rowWidth) / 2 + (i % columns) * (tokenSize + 1),
-                    height - 2 - (rows - row) * (tokenSize + 1), tokenSize);
+                DrawToken(tile, occupants[i], (size - rowWidth) / 2 + (i % columns) * (tokenSize + 1),
+                    size - 2 - (rows - row) * (tokenSize + 1), tokenSize);
             }
         }
 

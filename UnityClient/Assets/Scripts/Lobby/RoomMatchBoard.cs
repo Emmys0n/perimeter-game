@@ -63,7 +63,8 @@ namespace Perimeter
             {
                 (BoardDefinition.ClassicRuleset, "compact") => BoardLayout.Compact,
                 (BoardDefinition.ClassicRuleset, "large") => BoardLayout.Large,
-                (BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterLegacyRuleset, "perimeter") => BoardLayout.Perimeter,
+                (BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterEventsRuleset or BoardDefinition.PerimeterLegacyRuleset,
+                    "perimeter") => BoardLayout.Perimeter,
                 _ => null
             };
             if (!layout.HasValue)
@@ -99,7 +100,7 @@ namespace Perimeter
                     UnityEngine.Object.Destroy(body.gameObject);
                 }
                 body = ui.Box(panel, "Содержимое партии", 0, 0, width, height);
-                heading.text = showTrades ? "Сделки" : skin.Name + (playing ? "" : $" · {room.cellCount} клеток");
+                heading.text = showTrades ? "Сделки" : skin.Name + (playing ? "" : " · " + RoomScreen.CellCountLabel(room.cellCount));
                 if (toggleLabel != null)
                 {
                     var incoming = game.trades?.Count(trade => trade.toSeat == room.viewerSeat) ?? 0;
@@ -142,6 +143,7 @@ namespace Perimeter
             {
                 var cellIndex = index;
                 var cell = definition.Cells[index];
+                var splitJail = definition.SplitJailCorner && cell.EffectId == "detention";
                 var property = game == null ? null : Array.Find(game.properties, item => item.position == index);
                 var cornerLabel = IsSelectedCorner(cell, index) ? room.corner switch
                 {
@@ -150,8 +152,10 @@ namespace Perimeter
                     "jackpot" => "КАЗИНО",
                     _ => "ПАРК"
                 } : null;
-                var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, index == selectedCell,
-                    () => Select(cellIndex), property?.mortgaged == true, cornerLabel, property?.level ?? 0, room.corner);
+                var selected = index == selectedCell || (splitJail && index + 1 == selectedCell);
+                var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, selected,
+                    () => Select(cellIndex), property?.mortgaged == true, cornerLabel, property?.level ?? 0, room.corner,
+                    splitJail ? () => Select(cellIndex + 1) : null);
                 borders[index] = tile.Border;
                 if (game != null)
                 {
@@ -160,7 +164,13 @@ namespace Perimeter
                     if (property != null)
                         tiles.DrawBranches(tile.Art, property.level, 2, 1, tile.ArtSize - 4, property.level == 5 ? 12 : 8);
                     DrawTokens(tile.Art, game, skin, index, tile.ArtSize, tile.ArtHeight,
-                        definition.ClockwiseFromTopLeft && cell.EffectId == "penalty", property?.level ?? 0);
+                        splitJail || (definition.ClockwiseFromTopLeft && cell.EffectId == "penalty"), property?.level ?? 0);
+                }
+                if (splitJail)
+                {
+                    index++;
+                    borders[index] = tile.Border;
+                    if (game != null) DrawTokens(tile.Art, game, skin, index, tile.ArtSize, tile.ArtHeight, true, 0);
                 }
             }
             RenderCenter();
@@ -193,7 +203,7 @@ namespace Perimeter
                     return;
                 }
 
-                var summary = game == null ? $"{room.cellCount} клеток" : game.phase == "finished"
+                var summary = game == null ? RoomScreen.CellCountLabel(room.cellCount) : game.phase == "finished"
                     ? "Партия завершена" : $"Раунд {game.round}";
                 content = ui.Box(center, "Match summary", 0, 0, centerSize, centerSize);
                 var showDice = game?.lastRoll is { first: >= 1 and <= 6, second: >= 1 and <= 6 };
@@ -242,7 +252,7 @@ namespace Perimeter
 
             const float pictureWidth = 81;
             var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51, Hex(palette.raised));
-            if (standard && cell.EffectId != "fee")
+            if (standard && cell.EffectId is not ("fee" or "corner-rest"))
                 tiles.DrawIcon(picture, cell, room.corner, 3, 2, pictureWidth - 6, 47);
             else if (skin.CellImage(cell) == BoardSkin.DefaultCellImage)
                 ui.Label(picture, skin.CellLabel(cell), 0, 4, pictureWidth, 43, 13, ink, FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -299,7 +309,7 @@ namespace Perimeter
                     "start" => $"За полный круг начисляется {Money(room.economy.lapBonus)}.",
                     "fee" => "Сбор " + Money(room.economy.boardFee),
                     "penalty" when standard => "Верхняя половина — отдых для посетителей. Нижняя — тюрьма для задержанных.",
-                    "event" when room.rulesetVersion == BoardDefinition.PerimeterRuleset =>
+                    "event" when room.rulesetVersion is BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterEventsRuleset =>
                         "При остановке выпадает случайное событие. Оно может изменить баланс, переместить фишку или затронуть соперников.",
                     _ => IsSelectedCorner(cell, index) ? DescribeCorner(room) : skin.CellDescription(cell)
                 };

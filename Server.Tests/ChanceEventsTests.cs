@@ -14,9 +14,9 @@ public sealed class ChanceEventsTests
     [TestMethod]
     public void NewRoomsSwapTheModuleAndEventWhileSavedRoomsKeepTheirRoute()
     {
-        var legacy = MatchConfiguration.Perimeter with { RulesetVersion = MatchConfiguration.PerimeterLegacyVersion };
-        Assert.AreEqual("chance-near-start", Board[36].Id);
-        Assert.AreEqual("module", Board[37].Id);
+        var legacy = new MatchConfiguration("perimeter", 40, MatchConfiguration.PerimeterLegacyVersion);
+        Assert.AreEqual("chance-near-start", Board[37].Id);
+        Assert.AreEqual("module", Board[38].Id);
         Assert.AreEqual("module", Catalog.Get(legacy)[36].Id);
         Assert.AreEqual("chance-near-start", Catalog.Get(legacy)[37].Id);
         Assert.HasCount(0, Catalog.GetEvents(legacy));
@@ -50,10 +50,10 @@ public sealed class ChanceEventsTests
     }
 
     [TestMethod]
-    [DataRow(39, "express", 5, 1700, true)]
-    [DataRow(39, "detour", 0, 1700, false)]
+    [DataRow(40, "express", 5, 1700, true)]
+    [DataRow(40, "detour", 0, 1700, false)]
     [DataRow(4, "return", 0, 1700, false)]
-    [DataRow(30, "express", 36, 1500, false)]
+    [DataRow(31, "express", 37, 1500, false)]
     public void MovementResolvesTheDestinationWithoutDrawingAnotherCard(int start, string card, int destination, int balance, bool offersProperty)
     {
         var match = Create(start, card);

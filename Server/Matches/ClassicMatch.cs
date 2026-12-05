@@ -120,7 +120,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
 
     private void SendToJail(string reason, string? title = null)
     {
-        var position = Enumerable.Range(0, board.Count).First(index => board[index].EffectId == "penalty");
+        var position = Enumerable.Range(0, board.Count).First(index => board[index].IsDetention);
         UpdateCurrent(Current with { Position = position, Jailed = true, JailAttempts = 0, ReleaseRoll = null });
         Log(reason, title: title);
         EndTurn();
@@ -165,7 +165,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         }
 
         var tile = board[position];
-        if (tile.EffectId == "send-to-penalty")
+        if (tile.EffectId is "send-to-penalty" or "detention")
         {
             SendToJail("jail_tile");
             return;

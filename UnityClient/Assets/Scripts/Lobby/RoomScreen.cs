@@ -410,10 +410,21 @@ namespace Perimeter
 
         private static string FieldLabel(RoomSnapshot room) => room.layout switch
         {
-            "perimeter" => "Поле · 40 клеток",
-            "large" => $"Большое поле · {room.cellCount} клеток",
-            _ => $"Компактное поле · {room.cellCount} клетки"
+            "perimeter" => "Поле · " + CellCountLabel(room.cellCount),
+            "large" => "Большое поле · " + CellCountLabel(room.cellCount),
+            _ => "Компактное поле · " + CellCountLabel(room.cellCount)
         };
+
+        internal static string CellCountLabel(int count)
+        {
+            var unit = count % 100 is >= 11 and <= 14 ? "клеток" : (count % 10) switch
+            {
+                1 => "клетка",
+                2 or 3 or 4 => "клетки",
+                _ => "клеток"
+            };
+            return $"{count} {unit}";
+        }
 
         private string RoomNotice() => controller.Error != null ? Message(controller.Error) : controller.Disconnected ? Message("connection")
             : controller.Busy ? "Обновляем комнату…" : null;

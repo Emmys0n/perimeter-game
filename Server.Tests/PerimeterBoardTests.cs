@@ -12,19 +12,20 @@ public sealed class PerimeterBoardTests
     private static readonly IReadOnlyList<TileRule> Board = Catalog.Get(MatchConfiguration.Perimeter);
 
     [TestMethod]
-    public void NewRoomsUseTheSameFortyCellRouteAndSavedClassicBoardsStillLoad()
+    public void NewRoomsUseTheSplitCornerRouteAndSavedClassicBoardsStillLoad()
     {
         var room = new Room("TESTROOM", 1, "free", "city", "park", "compact", MatchOptions.Default,
             null, null, 0, [new(1, "Host", 0, true, true), new(2, "Guest", 1, true, true)]);
-        Assert.AreEqual(40, room.Snapshot(1).CellCount);
+        Assert.AreEqual(41, room.Snapshot(1).CellCount);
         Assert.IsNull(room.Start(1));
         Assert.AreEqual(MatchConfiguration.Perimeter, room.Match);
-        Assert.HasCount(40, Board);
+        Assert.HasCount(41, Board);
         Assert.AreEqual("start", Board[0].EffectId);
-        Assert.AreEqual("penalty", Board[10].EffectId);
-        Assert.IsTrue(Board[11].IsProperty);
-        Assert.AreEqual("room-corner", Board[20].EffectId);
-        Assert.AreEqual("send-to-penalty", Board[30].EffectId);
+        Assert.AreEqual("detention", Board[10].EffectId);
+        Assert.AreEqual("corner-rest", Board[11].EffectId);
+        Assert.AreEqual("wave", Board[12].Id);
+        Assert.AreEqual("room-corner", Board[21].EffectId);
+        Assert.AreEqual("send-to-penalty", Board[31].EffectId);
         Assert.HasCount(32, Catalog.Get(new MatchConfiguration("compact", 32, MatchConfiguration.ClassicVersion)));
         Assert.HasCount(48, Catalog.Get(new MatchConfiguration("large", 48, MatchConfiguration.ClassicVersion)));
     }
@@ -32,7 +33,7 @@ public sealed class PerimeterBoardTests
     [TestMethod]
     public void PassingTheRocketPaysOnceEvenWhenRouletteIsConfigured()
     {
-        var match = Create(37, "roulette");
+        var match = Create(38, "roulette");
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
         Assert.AreEqual(0, match.State.Players[0].Position);
         Assert.AreEqual(1700, match.State.Players[0].Balance);
@@ -40,14 +41,28 @@ public sealed class PerimeterBoardTests
     }
 
     [TestMethod]
-    public void VisitingJailIsRestAndPoliceEndsTheTurnInJail()
+    [DataRow(4, 5, 9, false, "offer")]
+    [DataRow(4, 6, 10, true, "roll")]
+    [DataRow(5, 6, 11, false, "end")]
+    public void FirstRollCountsJailAndRestAsSeparatePositions(int first, int second, int position, bool jailed, string phase)
     {
-        var visitor = Create(7);
-        Assert.IsNull(visitor.Act(0, MatchAction.Roll, Three));
-        Assert.AreEqual(10, visitor.State.Players[0].Position);
-        Assert.IsFalse(visitor.State.Players[0].Jailed);
+        var match = Create(0);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(first, second)));
+        Assert.AreEqual(position, match.State.Players[0].Position);
+        Assert.AreEqual(jailed, match.State.Players[0].Jailed);
+        Assert.AreEqual(phase, match.State.Phase.ToString().ToLowerInvariant());
+    }
 
-        var detained = Create(27);
+    [TestMethod]
+    public void WaveFollowsRestAndPoliceEndsTheTurnInJail()
+    {
+        var wave = Create(9);
+        Assert.IsNull(wave.Act(0, MatchAction.Roll, Three));
+        Assert.AreEqual(12, wave.State.Players[0].Position);
+        Assert.AreEqual(MatchPhase.Offer, wave.State.Phase);
+        Assert.IsFalse(wave.State.Players[0].Jailed);
+
+        var detained = Create(28);
         Assert.IsNull(detained.Act(0, MatchAction.Roll, Three));
         Assert.AreEqual(10, detained.State.Players[0].Position);
         Assert.IsTrue(detained.State.Players[0].Jailed);
@@ -56,19 +71,31 @@ public sealed class PerimeterBoardTests
     }
 
     [TestMethod]
+    public void SavedEventBoardsStillReachWaveAfterElevenSteps()
+    {
+        var configuration = new MatchConfiguration("perimeter", 40, MatchConfiguration.PerimeterEventsVersion);
+        var match = new ClassicMatch(Catalog.Get(configuration), MatchOptions.Default,
+            ClassicMatch.Create([new(0, 0), new(1, 1)], MatchOptions.Default));
+
+        Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(5, 6)));
+        Assert.AreEqual("wave", Catalog.Get(configuration)[match.State.Players[0].Position].Id);
+        Assert.AreEqual(MatchPhase.Offer, match.State.Phase);
+    }
+
+    [TestMethod]
     public void SelectedCornerIsSeparateFromStartAndTeleportCanReachTheRocket()
     {
-        var roulette = Create(17, "roulette");
+        var roulette = Create(18, "roulette");
         Assert.IsNull(roulette.Act(0, MatchAction.Roll, Three));
-        Assert.AreEqual(20, roulette.State.Players[0].Position);
+        Assert.AreEqual(21, roulette.State.Players[0].Position);
         Assert.AreEqual(MatchPhase.Roulette, roulette.State.Phase);
 
-        var teleport = Create(17, "teleport");
+        var teleport = Create(18, "teleport");
         Assert.IsNull(teleport.Act(0, MatchAction.Roll, Three));
         Assert.AreEqual(0, teleport.State.Players[0].Position);
         Assert.AreEqual(1500, teleport.State.Players[0].Balance);
 
-        var toPolice = Create(17, "teleport", outcome: 29);
+        var toPolice = Create(18, "teleport", outcome: 30);
         Assert.IsNull(toPolice.Act(0, MatchAction.Roll, Three));
         Assert.AreEqual(10, toPolice.State.Players[0].Position);
         Assert.IsTrue(toPolice.State.Players[0].Jailed);
@@ -79,9 +106,9 @@ public sealed class PerimeterBoardTests
     [DataRow("jackpot", 1595, 0)]
     public void ParkAndCasinoUseTheSelectedCorner(string corner, int balance, int jackpot)
     {
-        var match = Create(17, corner, jackpot: 95);
+        var match = Create(18, corner, jackpot: 95);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
-        Assert.AreEqual(20, match.State.Players[0].Position);
+        Assert.AreEqual(21, match.State.Players[0].Position);
         Assert.AreEqual(balance, match.State.Players[0].Balance);
         Assert.AreEqual(jackpot, match.State.Jackpot);
         Assert.AreEqual(MatchPhase.End, match.State.Phase);

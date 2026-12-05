@@ -19,7 +19,8 @@ namespace Perimeter
                 (BoardLayout.Compact, BoardDefinition.ClassicRuleset) => "BoardCompact",
                 (BoardLayout.Large, BoardDefinition.ClassicRuleset) => "BoardLarge",
                 (BoardLayout.Perimeter, BoardDefinition.PerimeterLegacyRuleset) => "BoardPerimeter",
-                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardPerimeterEvents",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterEventsRuleset) => "BoardPerimeterEvents",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardPerimeterSplitCorner",
                 _ => throw new NotSupportedException($"Unsupported board ruleset: {layout}/{rulesetVersion}")
             };
 
@@ -33,7 +34,8 @@ namespace Perimeter
 
             try
             {
-                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell), config.clockwiseFromTopLeft);
+                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell),
+                    config.clockwiseFromTopLeft, config.splitJailCorner);
                 boards.Add(key, board);
                 return board;
             }
@@ -58,6 +60,7 @@ namespace Perimeter
         {
             public int sideLength;
             public bool clockwiseFromTopLeft;
+            public bool splitJailCorner;
             public string[] groups;
             public CellConfig[] cells;
         }

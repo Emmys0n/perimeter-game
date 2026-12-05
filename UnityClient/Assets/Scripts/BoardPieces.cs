@@ -4,6 +4,23 @@ using static Perimeter.PrototypeUi;
 
 namespace Perimeter
 {
+    internal sealed class BoardJailHalf : MonoBehaviour, ICanvasRaycastFilter
+    {
+        public bool Rest { get; set; }
+
+        public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera)
+        {
+            var area = (RectTransform)transform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(area, screenPoint, eventCamera, out var point))
+                return false;
+
+            var rect = area.rect;
+            var right = (point.x - rect.xMin) / rect.width;
+            var above = (point.y - rect.yMin) / rect.height;
+            return Rest == (right + above >= 1);
+        }
+    }
+
     internal sealed class BoardPawn : MaskableGraphic
     {
         protected override void OnPopulateMesh(VertexHelper vertices)

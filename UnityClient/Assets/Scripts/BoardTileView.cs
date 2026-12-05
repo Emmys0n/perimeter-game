@@ -21,13 +21,14 @@ namespace Perimeter
 
         public (Image Border, RectTransform Art, float ArtSize, float ArtHeight) Draw(RectTransform board,
             BoardDefinition definition, int index, float step, BoardSkin skin, int? ownerSeat, bool selected,
-            Action select, bool mortgaged = false, string labelOverride = null, int level = 0, string activeCorner = null)
+            Action select, bool mortgaged = false, string labelOverride = null, int level = 0, string activeCorner = null,
+            Action selectRest = null)
         {
             var cell = definition.Cells[index];
             var (x, y) = definition.GridPosition(index);
             if (definition.ClockwiseFromTopLeft)
                 return DrawPerimeterTile(board, definition, cell, x, y, step, skin, ownerSeat, selected, select,
-                    mortgaged, labelOverride, level, activeCorner);
+                    mortgaged, labelOverride, level, activeCorner, selectRest);
 
             var palette = skin.Palette;
             var edgeSize = step - 2;
@@ -64,7 +65,7 @@ namespace Perimeter
 
         private (Image Border, RectTransform Art, float ArtSize, float ArtHeight) DrawPerimeterTile(RectTransform board,
             BoardDefinition definition, BoardCell cell, int x, int y, float step, BoardSkin skin, int? ownerSeat,
-            bool selected, Action select, bool mortgaged, string labelOverride, int level, string activeCorner)
+            bool selected, Action select, bool mortgaged, string labelOverride, int level, string activeCorner, Action selectRest)
         {
             var last = definition.SideLength - 1;
             var cornerDepth = CornerDepth(step);
@@ -79,7 +80,7 @@ namespace Perimeter
             var tile = ui.Panel(edge, "Лицевая сторона", 1.5f, 1.5f, width, height, faceColor);
 
             var label = labelOverride ?? skin.CellLabel(cell);
-            if (cell.EffectId == "penalty")
+            if (cell.EffectId is "penalty" or "detention")
                 DrawJail(tile, width, height);
             else if (!cell.IsProperty && cell.EffectId == "fee")
                 ui.Label(tile, "$", 2, 0, width - 4, height, 19, Hex("#247967"), FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -99,7 +100,13 @@ namespace Perimeter
                     width >= cornerDepth - 5 ? 11 : 9);
             }
 
-            ui.Button(edge, () => select());
+            if (selectRest == null)
+                ui.Button(edge, () => select());
+            else
+            {
+                AddJailHalf(tile, width, height, false, select);
+                AddJailHalf(tile, width, height, true, selectRest);
+            }
             if (cell.IsProperty)
             {
                 var price = ownerSeat.HasValue ? (mortgaged ? 0 : cell.RentAtLevel(level)) : cell.Price;
@@ -118,6 +125,13 @@ namespace Perimeter
             face.raycastTarget = false;
             TileLabel(tile, "ОТДЫХ", width * .43f, height * .35f, width * .55f, height * .18f, 8);
             TileLabel(tile, "ТЮРЬМА", width * .24f, height * .79f, width * .45f, height * .18f, 8);
+        }
+
+        private void AddJailHalf(RectTransform tile, float width, float height, bool rest, Action select)
+        {
+            var hitArea = ui.Panel(tile, rest ? "Отдых" : "Тюрьма", 0, 0, width, height, Color.clear);
+            hitArea.gameObject.AddComponent<BoardJailHalf>().Rest = rest;
+            ui.Button(hitArea, () => select());
         }
 
         private void TileLabel(RectTransform tile, string label, float x, float y, float width, float height, int size)
@@ -180,7 +194,7 @@ namespace Perimeter
             var index = cell.EffectId switch
             {
                 "start" => 0,
-                "penalty" => 1,
+                "penalty" or "detention" => 1,
                 "send-to-penalty" => 2,
                 "room-corner" => activeCorner switch { "roulette" => 3, "teleport" => 5, "jackpot" => 6, _ => 4 },
                 "event" => 15,

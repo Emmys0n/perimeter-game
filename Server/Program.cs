@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Perimeter.Server.Accounts;
+using Perimeter.Server.Matches;
 using Perimeter.Server.Rooms;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddAccountServices();
 builder.Services.AddSingleton<IRoomStore, SqliteRoomStore>();
+builder.Services.AddSingleton<IBoardRulesCatalog, BoardRulesCatalog>();
 var app = builder.Build();
 var webRoot = app.Configuration["WebBuild"];
 var releaseRoot = app.Configuration["ReleaseRoot"];

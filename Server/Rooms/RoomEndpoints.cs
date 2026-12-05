@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using Perimeter.Server.Accounts;
+using Perimeter.Server.Matches;
 
 namespace Perimeter.Server.Rooms;
 
@@ -7,7 +9,8 @@ internal static class RoomEndpoints
     public static void MapRooms(this WebApplication app)
     {
         _ = RoomCatalog.AvailableThemes;
-        var rooms = app.MapGroup("/api/rooms");
+        _ = app.Services.GetRequiredService<IBoardRulesCatalog>();
+        var rooms = app.MapGroup("/api/rooms").RequireRateLimiting(AccountEndpoints.SessionRateLimit);
         rooms.MapGet("/current", (HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, store.Current));
         rooms.MapPost("/create", (HttpContext context, AccountService accounts, IRoomStore store) =>
@@ -26,6 +29,24 @@ internal static class RoomEndpoints
         rooms.MapPost("/seat", (SeatRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, account => store.Apply(account, request.Code,
                 room => request.Seat.HasValue ? room.SelectSeat(account.Id, request.Seat.Value) : "invalid_seat")));
+        rooms.MapPost("/economy", (EconomyRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
+            ForAccount(context, accounts, account => store.Apply(account, request.Code,
+                room => request is { StartingCash: int cash, LapBonus: int bonus, RoundLimit: int limit }
+                    ? room.SetEconomy(account.Id, new MatchOptions(cash, bonus, limit)) : "invalid_economy")));
+        rooms.MapPost("/move", (MoveRequest request, HttpContext context, AccountService accounts,
+                IRoomStore store, IBoardRulesCatalog boards) =>
+            ForAccount(context, accounts, account =>
+            {
+                var action = request.GameAction switch
+                {
+                    "roll" => MatchAction.Roll, "buy" => MatchAction.Buy, "end" => MatchAction.End,
+                    "forfeit" => MatchAction.Forfeit, _ => (MatchAction?)null
+                };
+                return action.HasValue && request.ExpectedRevision is int revision
+                    ? store.Apply(account, request.Code, room => room.Play(account.Id, revision, action.Value, boards,
+                        () => new DiceRoll(RandomNumberGenerator.GetInt32(1, 7), RandomNumberGenerator.GetInt32(1, 7))))
+                    : new RoomResult(Error: "invalid_match_action");
+            }));
         rooms.MapPost("/ready", (ReadyRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, account => store.Apply(account, request.Code,
                 room => request.Ready.HasValue ? room.SetReady(account.Id, request.Ready.Value) : "invalid_ready")));
@@ -46,7 +67,7 @@ internal static class RoomEndpoints
         {
             "room_not_found" or "not_in_room" => StatusCodes.Status404NotFound,
             "host_only" => StatusCodes.Status403Forbidden,
-            "invalid_room_options" or "invalid_seat" or "invalid_ready" => StatusCodes.Status400BadRequest,
+            "invalid_room_options" or "invalid_seat" or "invalid_ready" or "invalid_economy" => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status409Conflict
         };
         return Results.Json(new { code = result.Error }, statusCode: status);
@@ -57,5 +78,7 @@ internal static class RoomEndpoints
     private sealed record CodeRequest(string? Code);
     private sealed record SettingsRequest(string? Code, string? Mode, string? Theme, string? Corner, string? LayoutPreference);
     private sealed record SeatRequest(string? Code, int? Seat);
+    private sealed record EconomyRequest(string? Code, int? StartingCash, int? LapBonus, int? RoundLimit);
+    private sealed record MoveRequest(string? Code, string? GameAction, int? ExpectedRevision);
     private sealed record ReadyRequest(string? Code, bool? Ready);
 }

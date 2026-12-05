@@ -9,7 +9,7 @@ internal static class AccountEndpoints
 {
     private const string SessionCookie = "perimeter_session";
     private const string CredentialRateLimit = "credentials";
-    private const string SessionRateLimit = "sessions";
+    public const string SessionRateLimit = "sessions";
 
     public static void AddAccountServices(this WebApplicationBuilder builder)
     {

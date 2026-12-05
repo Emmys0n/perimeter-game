@@ -5,8 +5,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Perimeter.Server.Tests" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <EmbeddedResource Include="../UnityClient/Assets/Resources/BoardSkins/*.json"
                       LogicalName="Perimeter.BoardSkins.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../UnityClient/Assets/Resources/BoardCompact.json;../UnityClient/Assets/Resources/BoardLarge.json"
+                      LogicalName="Perimeter.Boards.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Perimeter.Server.Accounts;
+using Perimeter.Server.Matches;
 
 namespace Perimeter.Server.Rooms;
 
@@ -61,17 +63,20 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         Room room, Func<Room, string?> change, bool leaving)
     {
         var revision = room.Revision;
+        var members = room.Members.ToArray();
         var error = change(room);
         if (error != null) return new RoomResult(Error: error);
         if (revision != room.Revision)
         {
             using var command = RoomCommand(connection, transaction, room, """
                 UPDATE rooms SET mode = $mode, theme = $theme, corner = $corner, started = $started, revision = $revision,
-                    match_layout = $layout, match_cells = $cells, ruleset_version = $ruleset, layout_preference = $preference
+                    match_layout = $layout, match_cells = $cells, ruleset_version = $ruleset, layout_preference = $preference,
+                    game_options = $options, game_state = $game
                 WHERE code = $code;
                 """);
             command.ExecuteNonQuery();
-            SaveMembers(connection, transaction, room);
+            if (!members.SequenceEqual(room.Members))
+                SaveMembers(connection, transaction, room);
         }
 
         transaction.Commit();
@@ -92,7 +97,8 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT host_id, mode, theme, corner, started, revision, match_layout, match_cells, ruleset_version, layout_preference
+            SELECT host_id, mode, theme, corner, started, revision, match_layout, match_cells, ruleset_version, layout_preference,
+                game_options, game_state
             FROM rooms WHERE code = $code;
             SELECT room_members.account_id, accounts.login, seat, ready, active FROM room_members
             JOIN accounts ON accounts.id = room_members.account_id WHERE room_code = $code ORDER BY room_members.rowid;
@@ -109,6 +115,8 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         var revision = reader.GetInt32(5);
         var match = started ? new MatchConfiguration(reader.GetString(6), reader.GetInt32(7), reader.GetString(8)) : null;
         var layoutPreference = reader.GetString(9);
+        var economy = reader.IsDBNull(10) ? MatchOptions.Default : JsonSerializer.Deserialize<MatchOptions>(reader.GetString(10))!;
+        var game = reader.IsDBNull(11) ? null : JsonSerializer.Deserialize<MatchState>(reader.GetString(11));
         var members = new List<RoomMember>();
         reader.NextResult();
         while (reader.Read())
@@ -117,15 +125,15 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
                 reader.GetBoolean(3), reader.GetBoolean(4)));
         }
 
-        return new Room(code, host, mode, theme, corner, layoutPreference, match, revision, members);
+        return new Room(code, host, mode, theme, corner, layoutPreference, economy, match, game, revision, members);
     }
 
     private static bool TryInsert(SqliteConnection connection, SqliteTransaction transaction, Room room)
     {
         using var command = RoomCommand(connection, transaction, room, """
             INSERT INTO rooms (code, host_id, mode, theme, corner, started, revision,
-                match_layout, match_cells, ruleset_version, layout_preference)
-            VALUES ($code, $host, $mode, $theme, $corner, $started, $revision, $layout, $cells, $ruleset, $preference)
+                match_layout, match_cells, ruleset_version, layout_preference, game_options, game_state)
+            VALUES ($code, $host, $mode, $theme, $corner, $started, $revision, $layout, $cells, $ruleset, $preference, $options, $game)
             ON CONFLICT(code) DO NOTHING;
             """);
         command.Parameters.AddWithValue("$host", room.HostId);
@@ -147,6 +155,8 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         command.Parameters.AddWithValue("$cells", (object?)room.Match?.CellCount ?? DBNull.Value);
         command.Parameters.AddWithValue("$ruleset", (object?)room.Match?.RulesetVersion ?? DBNull.Value);
         command.Parameters.AddWithValue("$preference", room.Settings.LayoutPreference);
+        command.Parameters.AddWithValue("$options", JsonSerializer.Serialize(room.Settings.Economy));
+        command.Parameters.AddWithValue("$game", room.Game == null ? DBNull.Value : JsonSerializer.Serialize(room.Game));
         return command;
     }
 

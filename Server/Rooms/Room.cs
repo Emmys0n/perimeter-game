@@ -1,4 +1,5 @@
 using Perimeter.Server.Accounts;
+using Perimeter.Server.Matches;
 
 namespace Perimeter.Server.Rooms;
 
@@ -8,19 +9,21 @@ internal sealed class Room
     private readonly List<RoomMember> members;
 
     public Room(string code, long hostId, string mode, string theme, string corner,
-        string layoutPreference, MatchConfiguration? match, int revision, IEnumerable<RoomMember> members)
+        string layoutPreference, MatchOptions economy, MatchConfiguration? match, MatchState? game,
+        int revision, IEnumerable<RoomMember> members)
     {
         Code = code;
         HostId = hostId;
         var savedMode = RoomCatalog.FindMode(mode) ?? throw new InvalidOperationException($"Unknown saved room mode '{mode}'.");
-        Settings = new RoomSettings(savedMode, theme, corner, layoutPreference);
+        Settings = new RoomSettings(savedMode, theme, corner, layoutPreference, economy);
         Match = match;
         Revision = revision;
         this.members = members.ToList();
+        Game = Started ? game ?? CreateGame() : null;
     }
 
     public static Room Create(string code, CurrentAccount host) =>
-        new(code, host.Id, "free", RoomCatalog.DefaultTheme, "park", "auto", null, 0,
+        new(code, host.Id, "free", RoomCatalog.DefaultTheme, "park", "auto", MatchOptions.Default, null, null, 0,
             [new RoomMember(host.Id, host.Login, 0, false, true)]);
 
     public string Code { get; }
@@ -28,6 +31,7 @@ internal sealed class Room
     public RoomSettings Settings { get; private set; }
     private RoomMode Mode => Settings.Mode;
     public MatchConfiguration? Match { get; private set; }
+    public MatchState? Game { get; private set; }
     public bool Started => Match != null;
     public int Revision { get; private set; }
     public IReadOnlyList<RoomMember> Members => members;
@@ -61,11 +65,27 @@ internal sealed class Room
             return "invalid_room_options";
         if (members.Count > nextMode.Capacity) return "room_capacity";
 
-        var next = new RoomSettings(nextMode, change.Theme ?? Settings.Theme, change.Corner ?? Settings.Corner,
-            change.LayoutPreference ?? Settings.LayoutPreference);
-        if (next == Settings) return null;
+        UpdateSettings(Settings with
+        {
+            Mode = nextMode, Theme = change.Theme ?? Settings.Theme, Corner = change.Corner ?? Settings.Corner,
+            LayoutPreference = change.LayoutPreference ?? Settings.LayoutPreference
+        });
+        return null;
+    }
 
-        var modeChanged = Mode != nextMode;
+    public string? SetEconomy(long accountId, MatchOptions economy)
+    {
+        if (accountId != HostId) return "host_only";
+        if (Started) return "room_started";
+        if (!economy.IsValid()) return "invalid_economy";
+        UpdateSettings(Settings with { Economy = economy });
+        return null;
+    }
+
+    private void UpdateSettings(RoomSettings next)
+    {
+        if (next == Settings) return;
+        var modeChanged = Mode != next.Mode;
         Settings = next;
         for (var index = 0; index < members.Count; index++)
         {
@@ -74,7 +94,6 @@ internal sealed class Room
         }
 
         Revision++;
-        return null;
     }
 
     public string? SelectSeat(long accountId, int seat)
@@ -107,9 +126,30 @@ internal sealed class Room
         var reason = StartBlocker();
         if (reason != null) return reason;
         Match = MatchConfiguration.Classic(Mode, members.Count, Settings.LayoutPreference);
+        Game = CreateGame();
         Revision++;
         return null;
     }
+
+    public string? Play(long accountId, int expectedRevision, MatchAction action, IBoardRulesCatalog boards, Func<DiceRoll> roll)
+    {
+        if (Game is not { } state || Match is not { } configuration) return "match_not_started";
+        if (Revision != expectedRevision) return "match_changed";
+        if (Member(accountId) is not { Active: true, Seat: { } seat }) return "not_in_room";
+
+        var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state);
+        var error = match.Act(seat, action, roll);
+        if (error != null) return error;
+        Game = match.State;
+        Revision++;
+        return null;
+    }
+
+    private MatchState CreateGame() => ClassicMatch.Create(members.Select(member =>
+    {
+        var seat = member.Seat ?? throw new InvalidOperationException("A started match has an unseated player.");
+        return new MatchSeat(seat, Mode.Teams ? seat / Mode.TeamSize : seat);
+    }), Settings.Economy);
 
     public string? Leave(long accountId)
     {
@@ -138,7 +178,10 @@ internal sealed class Room
             viewer.Seat ?? -1, viewer.Ready, Started ? null : StartBlocker(),
             members.Select(member => new RoomPlayer(member.Login, member.Seat ?? -1, member.Ready,
                 member.Active, member.AccountId == HostId)).ToArray(),
-            RoomCatalog.AvailableModes, RoomCatalog.AvailableThemes, RoomCatalog.AvailableCorners, RoomCatalog.AvailableLayouts);
+            RoomCatalog.AvailableModes, RoomCatalog.AvailableThemes, RoomCatalog.AvailableCorners, RoomCatalog.AvailableLayouts,
+            Settings.Economy, Game == null ? null : new RoomGameSnapshot(Game.Round,
+                Game.Phase == MatchPhase.Finished ? -1 : Game.Players[Game.TurnIndex].Seat, Game.Phase.ToString().ToLowerInvariant(),
+                Game.LastRoll, Game.LastEvent, Game.Properties, Game.Players, Game.Winners));
     }
 
     private string? StartBlocker()
@@ -167,4 +210,7 @@ internal sealed record RoomPlayer(string Login, int Seat, bool Ready, bool Activ
 internal sealed record RoomSnapshot(string Code, string Mode, string Theme, string Corner, bool Started, int Revision,
     string Layout, int CellCount, string RulesetVersion, string LayoutPreference, int ActiveCount,
     bool ViewerIsHost, int ViewerSeat, bool ViewerReady, string? StartBlocker, RoomPlayer[] Players, IReadOnlyList<RoomMode> Modes,
-    IReadOnlyList<RoomChoice> Themes, IReadOnlyList<RoomChoice> Corners, IReadOnlyList<RoomChoice> Layouts);
+    IReadOnlyList<RoomChoice> Themes, IReadOnlyList<RoomChoice> Corners, IReadOnlyList<RoomChoice> Layouts,
+    MatchOptions Economy, RoomGameSnapshot? Game);
+internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
+    PropertyOwner[] Properties, MatchPlayerState[] Players, int[] Winners);

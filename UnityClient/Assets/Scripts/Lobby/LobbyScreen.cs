@@ -113,10 +113,16 @@ namespace Perimeter
         private System.Collections.IEnumerator PollOnline()
         {
             heartbeatRunning = true;
-            yield return controller.RefreshOnline();
-            yield return rooms.Refresh();
-            nextHeartbeat = Time.unscaledTime + HeartbeatInterval;
-            heartbeatRunning = false;
+            try
+            {
+                yield return controller.RefreshOnline();
+                yield return rooms.Refresh();
+            }
+            finally
+            {
+                nextHeartbeat = Time.unscaledTime + HeartbeatInterval;
+                heartbeatRunning = false;
+            }
         }
 
         private void Render()

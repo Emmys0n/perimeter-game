@@ -7,7 +7,7 @@ using Perimeter.Server.Matches;
 
 namespace Perimeter.Server.Rooms;
 
-internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
+internal sealed class SqliteRoomStore(PerimeterDatabase database, TimeProvider? clock = null) : IRoomStore
 {
     private const string Alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -93,7 +93,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         return command.ExecuteScalar() as string;
     }
 
-    private static Room? ReadRoom(SqliteConnection connection, SqliteTransaction transaction, string code)
+    private Room? ReadRoom(SqliteConnection connection, SqliteTransaction transaction, string code)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -129,7 +129,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
                 reader.IsDBNull(5) ? null : new CosmeticSelection(reader.GetString(5), reader.GetString(6))));
         }
 
-        return new Room(code, host, mode, theme, corner, layoutPreference, economy, match, game, revision, members);
+        return new Room(code, host, mode, theme, corner, layoutPreference, economy, match, game, revision, members, clock);
     }
 
     private static bool TryInsert(SqliteConnection connection, SqliteTransaction transaction, Room room)

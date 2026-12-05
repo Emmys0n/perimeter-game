@@ -9,16 +9,19 @@ namespace Perimeter.Server.Tests;
 public sealed class PerimeterBoardTests
 {
     private static readonly BoardRulesCatalog Catalog = new();
-    private static readonly IReadOnlyList<TileRule> Board = Catalog.Get(MatchConfiguration.Perimeter);
+    private static readonly IReadOnlyList<TileRule> Board = Catalog.Get(new MatchConfiguration("perimeter", 41, MatchConfiguration.PerimeterSplitVersion));
 
     [TestMethod]
-    public void NewRoomsUseTheSplitCornerRouteAndSavedClassicBoardsStillLoad()
+    public void NewRoomsUseTheReleaseCornerAndSavedClassicBoardsStillLoad()
     {
         var room = new Room("TESTROOM", 1, "free", "city", "park", "compact", MatchOptions.Default,
             null, null, 0, [new(1, "Host", 0, true, true), new(2, "Guest", 1, true, true)]);
-        Assert.AreEqual(41, room.Snapshot(1).CellCount);
+        Assert.AreEqual(40, room.Snapshot(1).CellCount);
         Assert.IsNull(room.Start(1));
         Assert.AreEqual(MatchConfiguration.Perimeter, room.Match);
+        var current = Catalog.Get(MatchConfiguration.Perimeter);
+        Assert.AreEqual("detention-release", current[10].EffectId);
+        Assert.AreEqual("wave", current[11].Id);
         Assert.HasCount(41, Board);
         Assert.AreEqual("start", Board[0].EffectId);
         Assert.AreEqual("detention", Board[10].EffectId);

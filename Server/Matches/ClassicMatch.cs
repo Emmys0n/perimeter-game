@@ -115,7 +115,8 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
     {
         Log("jail_release");
         UpdateCurrent(Current with { Jailed = false, JailAttempts = 0, ReleaseRoll = null });
-        Move(dice);
+        if (board[Current.Position].EffectId == "detention-release") AfterLanding();
+        else Move(dice);
     }
 
     private void SendToJail(string reason, string? title = null)
@@ -126,16 +127,16 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         EndTurn();
     }
 
-    private void Move(DiceRoll roll) => MoveBy(roll.First + roll.Second, true, "roll");
+    private void Move(DiceRoll roll) => MoveBy(roll.First + roll.Second, true, "roll", dice: roll);
 
-    private void MoveBy(int steps, bool allowChance, string kind, string? title = null)
+    private void MoveBy(int steps, bool allowChance, string kind, string? title = null, DiceRoll? dice = null)
     {
         var distance = Current.Position + steps;
         var position = (distance + board.Count) % board.Count;
         var bonus = distance / board.Count * options.LapBonus;
         UpdateCurrent(Current with { Position = position, Balance = Current.Balance + bonus });
         SettleDebts();
-        Log(kind, bonus, title: title);
+        AddEvent(new MatchEvent(kind, Current.Seat, position, bonus, title, dice));
         ResolveLanding(allowChance);
     }
 
@@ -165,7 +166,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         }
 
         var tile = board[position];
-        if (tile.EffectId is "send-to-penalty" or "detention")
+        if (tile.EffectId is "send-to-penalty" or "detention" or "detention-release")
         {
             SendToJail("jail_tile");
             return;
@@ -411,11 +412,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
     private void Log(string kind, int amount = 0, int? position = null, string? title = null) =>
         AddEvent(new MatchEvent(kind, Current.Seat, position ?? Current.Position, amount, title));
 
-    private void AddEvent(MatchEvent entry)
-    {
-        var events = State.RecentEvents ?? (State.LastEvent == null ? [] : [State.LastEvent]);
-        State = State with { LastEvent = entry, RecentEvents = [.. events.TakeLast(7), entry] };
-    }
+    private void AddEvent(MatchEvent entry) => State = State.Append(entry);
 }
 
 internal enum MatchPhase { Roll, Offer, End, Finished, Roulette }
@@ -428,7 +425,7 @@ internal sealed record DiceRoll(int First, int Second)
 internal sealed record MatchPlayerState(int Seat, int Team, int Position, int Balance, bool Eliminated,
     bool Jailed = false, int JailAttempts = 0, DiceRoll? ReleaseRoll = null, CosmeticSelection? Skins = null);
 internal sealed record PropertyOwner(int Position, int Seat, bool Mortgaged = false, int Level = 0);
-internal sealed record MatchEvent(string Kind, int Seat, int Position, int Amount, string? Title = null);
+internal sealed record MatchEvent(string Kind, int Seat, int Position, int Amount, string? Title = null, DiceRoll? Dice = null);
 internal enum MatchDebtPurpose { Unspecified, Rent, Jail, BoardFee, Roulette, ChanceFee, ChancePayment }
 internal sealed record MatchDebt(int Seat, int? CreditorSeat, int Position, int Amount, int DueRound,
     MatchDebtPurpose Purpose = MatchDebtPurpose.Unspecified)
@@ -438,4 +435,11 @@ internal sealed record MatchDebt(int Seat, int? CreditorSeat, int Position, int 
 internal sealed record MatchState(int Round, int TurnIndex, MatchPhase Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
     PropertyOwner[] Properties, MatchPlayerState[] Players, int[] Winners, int Doubles = 0, bool RepeatRoll = false,
     MatchDebt[]? Debts = null, MatchEvent[]? RecentEvents = null, int Jackpot = 0, MatchTrade[]? Trades = null,
-    int NextTradeId = 1, int LastRollSeat = -1);
+    int NextTradeId = 1, int LastRollSeat = -1, long StartedAt = 0, long FinishedAt = 0)
+{
+    public MatchState Append(MatchEvent entry)
+    {
+        var events = RecentEvents ?? (LastEvent == null ? [] : [LastEvent]);
+        return this with { LastEvent = entry.Kind == "chat" ? LastEvent : entry, RecentEvents = [.. events.TakeLast(39), entry] };
+    }
+}

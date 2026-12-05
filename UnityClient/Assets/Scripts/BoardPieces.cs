@@ -4,6 +4,25 @@ using static Perimeter.PrototypeUi;
 
 namespace Perimeter
 {
+    internal sealed class BoardCrown : MaskableGraphic
+    {
+        protected override void OnPopulateMesh(VertexHelper vertices)
+        {
+            vertices.Clear();
+            var rect = GetPixelAdjustedRect();
+            var baseY = rect.yMin + rect.height * .2f;
+            BoardMesh.Box(vertices, rect.xMin, rect.yMin, rect.width, rect.height * .22f, color);
+            for (var point = 0; point < 3; point++)
+            {
+                var width = rect.width / 3;
+                var x = rect.xMin + point * width;
+                var tipY = rect.yMax - (point == 1 ? 0 : rect.height * .17f);
+                BoardMesh.Triangle(vertices, new Vector2(x, baseY), new Vector2(x + width, baseY),
+                    new Vector2(x + width / 2, tipY), color);
+            }
+        }
+    }
+
     internal sealed class BoardJailHalf : MonoBehaviour, ICanvasRaycastFilter
     {
         public bool Rest { get; set; }

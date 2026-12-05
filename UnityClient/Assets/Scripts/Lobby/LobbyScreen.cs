@@ -46,8 +46,12 @@ namespace Perimeter
         private string joinDraft = "";
         private InputField roomCode;
         private Button createRoom;
+        private Text createRoomText;
         private Button joinRoom;
         private Text roomError;
+        private RoomSnapshot lastRoom;
+        private bool matchOpen;
+        private bool resumingMatch;
 
         internal void Initialize(LobbyController lobby, RoomController roomController, IBoardCatalog boards, IBoardSkinCatalog skins,
             IPlayerCosmeticsApi cosmeticsApi, IMatchCosmeticCatalog cosmetics)
@@ -57,7 +61,7 @@ namespace Perimeter
             rooms = roomController;
             ui = new PrototypeUi();
             nightDistrict = Illustration("NightDistrict");
-            roomScreen = new RoomScreen(ui, rooms, boards, skins, cosmetics, command => StartCoroutine(rooms.Execute(command)));
+            roomScreen = new RoomScreen(ui, rooms, boards, skins, cosmetics, command => StartCoroutine(rooms.Execute(command)), ReturnToLobby);
             profileScreen = new CosmeticProfileScreen(ui, cosmeticsApi, cosmetics, boards, skins, routine => StartCoroutine(routine), Render);
 
             var camera = new GameObject("Lobby Camera", typeof(Camera)).GetComponent<Camera>();
@@ -155,7 +159,12 @@ namespace Perimeter
                 }
             }
 
-            var showRoom = renderedPage == LobbyPage.Online && rooms.Current != null;
+            var room = rooms.Current;
+            if (room == null || room.code != lastRoom?.code || rooms.Disconnected) matchOpen = false;
+            if (room is { started: true } && lastRoom is { started: false } && room.code == lastRoom.code)
+                matchOpen = true;
+            lastRoom = room;
+            var showRoom = renderedPage == LobbyPage.Online && room != null && (!room.started || matchOpen);
             pageRoot.gameObject.SetActive(!showRoom);
             if (showRoom)
                 roomScreen.Render(canvas, size);
@@ -301,8 +310,12 @@ namespace Perimeter
 
             var actionWidth = width - 2 * inset;
             var create = ui.Surface(panel, "Создать комнату", inset, artHeight + 62, actionWidth, 48, Amber);
-            ui.Label(create, "Создать комнату", 0, 0, actionWidth, 48, 17, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
-            createRoom = ui.Button(create, () => StartCoroutine(rooms.Execute(new RoomCommand(RoomAction.Create))));
+            createRoomText = ui.Label(create, "Создать комнату", 0, 0, actionWidth, 48, 17, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
+            createRoom = ui.Button(create, () =>
+            {
+                if (rooms.Current is { started: true }) StartCoroutine(ResumeMatch());
+                else StartCoroutine(rooms.Execute(new RoomCommand(RoomAction.Create)));
+            });
 
             const float joinWidth = 102;
             const float joinGap = 8;
@@ -336,11 +349,31 @@ namespace Perimeter
         private void UpdateRoomActions()
         {
             var enabled = rooms.Loaded && !rooms.Busy && !controller.Busy;
-            createRoom.interactable = roomCode.interactable = enabled;
-            joinRoom.interactable = enabled && roomCode.text.Trim().Length == 8;
-            roomError.text = rooms.Busy ? "Подключаемся к комнате…"
+            var hasMatch = rooms.Current is { started: true };
+            createRoomText.text = hasMatch ? "Переподключиться" : "Создать комнату";
+            createRoom.interactable = enabled && !resumingMatch;
+            roomCode.interactable = enabled && !hasMatch;
+            joinRoom.interactable = roomCode.interactable && roomCode.text.Trim().Length == 8;
+            roomError.text = rooms.Busy || resumingMatch ? "Подключаемся к комнате…"
                 : rooms.Disconnected ? RoomScreen.Message("connection") : RoomScreen.Message(rooms.Error);
             roomError.color = rooms.Busy ? Muted : Coral;
+        }
+
+        private void ReturnToLobby()
+        {
+            matchOpen = false;
+            Render();
+        }
+
+        private System.Collections.IEnumerator ResumeMatch()
+        {
+            if (resumingMatch) yield break;
+            resumingMatch = true;
+            UpdateRoomActions();
+            yield return rooms.Refresh();
+            resumingMatch = false;
+            matchOpen = !rooms.Disconnected && rooms.Current is { started: true };
+            Render();
         }
 
         private void UpdateDirectory()

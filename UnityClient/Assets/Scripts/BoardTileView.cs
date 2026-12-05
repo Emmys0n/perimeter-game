@@ -80,7 +80,7 @@ namespace Perimeter
             var tile = ui.Panel(edge, "Лицевая сторона", 1.5f, 1.5f, width, height, faceColor);
 
             var label = labelOverride ?? skin.CellLabel(cell);
-            if (cell.EffectId is "penalty" or "detention")
+            if (cell.EffectId is "penalty" or "detention" or "detention-release")
                 DrawJail(tile, width, height);
             else if (!cell.IsProperty && cell.EffectId == "fee")
                 ui.Label(tile, "$", 2, 0, width - 4, height, 19, Hex("#247967"), FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -158,7 +158,8 @@ namespace Perimeter
                 _ => (width + PriceGap, 0f)
             };
             var strip = ui.Panel(edge, "Price strip", x, y, vertical ? band : length, vertical ? length : band, Hex(background));
-            var caption = compactMoney ? price.ToString("N0", CultureInfo.InvariantCulture) + "k" : price.ToString(CultureInfo.InvariantCulture);
+            var caption = compactMoney ? price.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.') + "к"
+                : price.ToString(CultureInfo.InvariantCulture);
             var label = ui.Label(strip, caption, 0, 0,
                 length, band, compactMoney ? 10 : length < 42 ? 8 : 10, ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             label.resizeTextForBestFit = compactMoney;
@@ -194,7 +195,7 @@ namespace Perimeter
             var index = cell.EffectId switch
             {
                 "start" => 0,
-                "penalty" or "detention" => 1,
+                "penalty" or "detention" or "detention-release" => 1,
                 "send-to-penalty" => 2,
                 "room-corner" => activeCorner switch { "roulette" => 3, "teleport" => 5, "jackpot" => 6, _ => 4 },
                 "event" => 15,

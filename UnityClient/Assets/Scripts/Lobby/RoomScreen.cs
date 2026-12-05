@@ -19,6 +19,7 @@ namespace Perimeter
         private readonly RoomMatchBoard matchBoard;
         private readonly IBoardSkinCatalog skins;
         private readonly Action<RoomCommand> execute;
+        private readonly Action returnToLobby;
         private RectTransform root;
         private ScrollRect settingsScroll;
         private RoomSnapshot displayed;
@@ -30,8 +31,6 @@ namespace Perimeter
         private bool displayedPreview;
         private bool showEconomy;
         private bool displayedEconomy;
-        private bool showRules;
-        private bool displayedRules;
         private float settingsPosition = 1;
         private InputField cashInput;
         private InputField bonusInput;
@@ -49,12 +48,13 @@ namespace Perimeter
         private string rouletteStakeDraft;
 
         public RoomScreen(PrototypeUi ui, RoomController controller, IBoardCatalog boards, IBoardSkinCatalog skins,
-            IMatchCosmeticCatalog cosmetics, Action<RoomCommand> execute)
+            IMatchCosmeticCatalog cosmetics, Action<RoomCommand> execute, Action returnToLobby)
         {
             this.ui = ui;
             this.controller = controller;
             this.skins = skins;
             this.execute = execute;
+            this.returnToLobby = returnToLobby;
             matchBoard = new RoomMatchBoard(ui, boards, skins, cosmetics, execute);
         }
 
@@ -63,14 +63,13 @@ namespace Perimeter
             var room = controller.Current;
             if (root != null && displayed == room && displayedSize == size && displayedBusy == controller.Busy
                 && displayedError == controller.Error && displayedDisconnected == controller.Disconnected
-                && displayedPreview == showPreview && displayedEconomy == showEconomy && displayedRules == showRules)
+                && displayedPreview == showPreview && displayedEconomy == showEconomy)
                 return;
 
             if (displayed?.code != room.code)
             {
                 showPreview = false;
                 showEconomy = false;
-                showRules = false;
                 settingsPosition = 1;
             }
             else if (displayedEconomy != showEconomy)
@@ -101,17 +100,22 @@ namespace Perimeter
             displayedDisconnected = controller.Disconnected;
             displayedPreview = showPreview;
             displayedEconomy = showEconomy;
-            displayedRules = showRules;
 
             root = ui.Panel(canvas, "Room screen", 0, 0, size.x, size.y, Background);
+            if (room.game != null)
+            {
+                matchBoard.Draw(root, room, Margin, 16, size.x - 2 * Margin, size.y - 32,
+                    controller.Busy || controller.Disconnected, RoomNotice(), returnToLobby);
+                return;
+            }
+
             var mode = room.modes.FirstOrDefault(option => option.id == room.mode);
             var height = size.y - BodyTop - Margin;
-            var settingsVisible = room.game == null || showRules;
-            var contentX = settingsVisible ? Margin + SettingsWidth + 18 : Margin;
+            var contentX = Margin + SettingsWidth + 18;
             var contentWidth = size.x - contentX - Margin;
             DrawHeader(room, size);
-            if (settingsVisible) DrawSettings(room, mode, height);
-            if (showPreview || room.game != null)
+            DrawSettings(room, mode, height);
+            if (showPreview)
                 matchBoard.Draw(root, room, contentX, BodyTop, contentWidth, height,
                     controller.Busy || controller.Disconnected, RoomNotice());
             else if (mode != null)
@@ -121,6 +125,7 @@ namespace Perimeter
         public void Hide()
         {
             if (root == null) return;
+            matchBoard.RememberInput();
             root.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(root.gameObject);
             root = null;
@@ -133,8 +138,7 @@ namespace Perimeter
             var header = ui.Panel(root, "Шапка комнаты", 0, 0, size.x, 94, Recess);
             ui.Panel(header, "Разделитель", 0, 93, size.x, 1, Line);
             Brand(ui, header, Margin, 12);
-            var title = room.game?.phase == "finished" ? "Партия завершена" : room.started ? "Партия" : "Комната";
-            ui.Label(header, title, 73, 49, 266, 34, 27, Ink, FontStyle.Bold);
+            ui.Label(header, "Комната", 73, 49, 266, 34, 27, Ink, FontStyle.Bold);
 
             var invitation = ui.Surface(header, "Код комнаты", 343, 18, 269, 59, Panel);
             ui.Label(invitation, "Код комнаты", 13, 5, 130, 19, 13, Muted);
@@ -144,17 +148,10 @@ namespace Perimeter
             ui.Button(copyButton, () => copyLabel.text = Copy(room.code) ? "Скопировано" : "Код слева");
 
             var host = room.players.First(player => player.host);
-            var hostWidth = size.x - (room.game == null ? 838 : 948);
+            var hostWidth = size.x - 838;
             ui.Label(header, host.active ? "Хозяин" : "Хозяин вышел", 637, 23, hostWidth, 19, 13, Muted);
             Restrict(ui.Label(header, host.login, 637, 45, hostWidth, 30, 17, Ink, FontStyle.Bold));
-            if (room.game != null)
-                ActionButton(header, showRules ? "К полю" : "Правила", size.x - 304, 30, 101, 42,
-                    showRules ? Amber : Raised, showRules ? Background : Ink, true, () =>
-                    {
-                        showRules = !showRules;
-                        Render((RectTransform)root.parent, displayedSize);
-                    });
-            ActionButton(header, room.started ? "На главный экран" : "Выйти из комнаты", size.x - 191, 30, 167, 42,
+            ActionButton(header, "Выйти из комнаты", size.x - 191, 30, 167, 42,
                 Raised, Ink, !controller.Busy, () => execute(new RoomCommand(RoomAction.Leave, room.code)));
         }
 
@@ -435,6 +432,7 @@ namespace Perimeter
             "room_not_found" => "Комната с таким кодом не найдена.",
             "room_full" => "В комнате нет свободных мест.",
             "already_in_room" => "Вы уже в комнате. Выйдите, чтобы открыть другую.",
+            "invalid_room_message" => "Введите сообщение длиной до 240 символов.",
             "room_capacity" => "В выбранном режиме меньше мест, чем участников.",
             "host_only" => "Это действие доступно хозяину комнаты.",
             "room_started" => "Партия уже началась. Настройки зафиксированы.",

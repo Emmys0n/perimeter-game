@@ -21,7 +21,8 @@ namespace Perimeter
         public const string ClassicRuleset = "classic-v1";
         public const string PerimeterLegacyRuleset = "perimeter-v2";
         public const string PerimeterEventsRuleset = "perimeter-v3";
-        public const string PerimeterRuleset = "perimeter-v4";
+        public const string PerimeterSplitRuleset = "perimeter-v4";
+        public const string PerimeterRuleset = "perimeter-v5";
 
         public BoardDefinition(int sideLength, IEnumerable<string> groups, IEnumerable<BoardCell> cells,
             bool clockwiseFromTopLeft = false, bool splitJailCorner = false)

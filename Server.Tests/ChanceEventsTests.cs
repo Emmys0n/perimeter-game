@@ -8,8 +8,9 @@ namespace Perimeter.Server.Tests;
 public sealed class ChanceEventsTests
 {
     private static readonly BoardRulesCatalog Catalog = new();
-    private static readonly IReadOnlyList<TileRule> Board = Catalog.Get(MatchConfiguration.Perimeter);
-    private static readonly IReadOnlyList<ChanceCard> Cards = Catalog.GetEvents(MatchConfiguration.Perimeter);
+    private static readonly MatchConfiguration SplitCorner = new("perimeter", 41, MatchConfiguration.PerimeterSplitVersion);
+    private static readonly IReadOnlyList<TileRule> Board = Catalog.Get(SplitCorner);
+    private static readonly IReadOnlyList<ChanceCard> Cards = Catalog.GetEvents(SplitCorner);
 
     [TestMethod]
     public void NewRoomsSwapTheModuleAndEventWhileSavedRoomsKeepTheirRoute()

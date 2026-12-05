@@ -20,7 +20,8 @@ namespace Perimeter
                 (BoardLayout.Large, BoardDefinition.ClassicRuleset) => "BoardLarge",
                 (BoardLayout.Perimeter, BoardDefinition.PerimeterLegacyRuleset) => "BoardPerimeter",
                 (BoardLayout.Perimeter, BoardDefinition.PerimeterEventsRuleset) => "BoardPerimeterEvents",
-                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardPerimeterSplitCorner",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterSplitRuleset) => "BoardPerimeterSplitCorner",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardPerimeterReleaseCorner",
                 _ => throw new NotSupportedException($"Unsupported board ruleset: {layout}/{rulesetVersion}")
             };
 

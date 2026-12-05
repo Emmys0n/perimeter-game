@@ -18,7 +18,8 @@ internal sealed class BoardRulesCatalog : IBoardRulesCatalog
         [(MatchConfiguration.ClassicVersion, "large")] = Read("BoardLarge", 48),
         [(MatchConfiguration.PerimeterLegacyVersion, "perimeter")] = Read("BoardPerimeter", 40, true),
         [(MatchConfiguration.PerimeterEventsVersion, "perimeter")] = Read("BoardPerimeterEvents", 40, true, true),
-        [(MatchConfiguration.PerimeterVersion, "perimeter")] = Read("BoardPerimeterSplitCorner", 41, true, true)
+        [(MatchConfiguration.PerimeterSplitVersion, "perimeter")] = Read("BoardPerimeterSplitCorner", 41, true, true),
+        [(MatchConfiguration.PerimeterVersion, "perimeter")] = Read("BoardPerimeterReleaseCorner", 40, true, true)
     };
 
     public IReadOnlyList<TileRule> Get(MatchConfiguration configuration) => Find(configuration).Tiles;
@@ -48,7 +49,7 @@ internal sealed class BoardRulesCatalog : IBoardRulesCatalog
             throw new InvalidOperationException($"Invalid board rules: {name}.");
 
         var edge = data.SideLength - 1;
-        if (standard && (data.Cells[0].EffectId != "start" || data.Cells[edge].EffectId != (splitCorner ? "detention" : "penalty") ||
+        if (standard && (data.Cells[0].EffectId != "start" || !data.Cells[edge].IsDetention ||
             (splitCorner && data.Cells[edge + 1].EffectId != "corner-rest") ||
             data.Cells[edge * 2 + extraPositions].EffectId != "room-corner" ||
             data.Cells[edge * 3 + extraPositions].EffectId != "send-to-penalty" ||
@@ -72,7 +73,7 @@ internal sealed record TileRule(string Id, string? Group, int Price, int Rent, s
 {
     public const int MaximumBranchLevel = 5;
     public bool IsProperty => !string.IsNullOrEmpty(Group);
-    public bool IsDetention => EffectId is "detention" or "penalty";
+    public bool IsDetention => EffectId is "detention" or "penalty" or "detention-release";
     public bool IsValid => IsProperty
         ? Price > 0 && Rent >= 0 && string.IsNullOrEmpty(EffectId) && ValidBranchRules()
         : Price == 0 && Rent == 0 && BranchCost == 0 && BranchRents == null && !string.IsNullOrWhiteSpace(EffectId);

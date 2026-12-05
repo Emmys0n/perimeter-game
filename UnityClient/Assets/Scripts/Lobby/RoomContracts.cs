@@ -3,7 +3,7 @@ using System.Collections;
 
 namespace Perimeter
 {
-    internal enum RoomAction { Create, Join, Settings, Economy, Seat, Ready, Start, Move, Trade, Leave }
+    internal enum RoomAction { Create, Join, Settings, Economy, Seat, Ready, Start, Move, Trade, Chat, Leave }
 
     internal interface IRoomApi
     {
@@ -37,6 +37,7 @@ namespace Perimeter
         public string gameAction;
         public int position;
         public string tradeAction;
+        public string message;
         public int tradeId;
         public int targetSeat;
         public RoomTradeSide offer;
@@ -103,6 +104,8 @@ namespace Perimeter
         public RoomMatchPlayer[] players;
         public int[] winners;
         public int jackpot;
+        public long startedAt;
+        public long finishedAt;
         public RoomTrade[] trades;
     }
 
@@ -134,6 +137,7 @@ namespace Perimeter
         public int position;
         public int amount;
         public string title;
+        public RoomDice dice;
     }
 
     [Serializable]

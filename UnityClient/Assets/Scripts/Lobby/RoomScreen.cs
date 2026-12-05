@@ -39,11 +39,15 @@ namespace Perimeter
         private InputField roundsInput;
         private InputField jailFeeInput;
         private InputField debtRoundsInput;
+        private InputField boardFeeInput;
+        private InputField rouletteStakeInput;
         private string cashDraft;
         private string bonusDraft;
         private string roundsDraft;
         private string jailFeeDraft;
         private string debtRoundsDraft;
+        private string boardFeeDraft;
+        private string rouletteStakeDraft;
 
         public RoomScreen(PrototypeUi ui, RoomController controller, IBoardCatalog boards, IBoardSkinCatalog skins,
             Action<RoomCommand> execute)
@@ -76,12 +80,15 @@ namespace Perimeter
             var preserveEconomy = displayed?.code == room.code && oldEconomy != null && economy != null
                 && oldEconomy.startingCash == economy.startingCash && oldEconomy.lapBonus == economy.lapBonus
                 && oldEconomy.roundLimit == economy.roundLimit && oldEconomy.jailFee == economy.jailFee
-                && oldEconomy.debtGraceRounds == economy.debtGraceRounds;
+                && oldEconomy.debtGraceRounds == economy.debtGraceRounds && oldEconomy.boardFee == economy.boardFee
+                && oldEconomy.rouletteStake == economy.rouletteStake;
             cashDraft = preserveEconomy ? cashInput?.text ?? cashDraft : null;
             bonusDraft = preserveEconomy ? bonusInput?.text ?? bonusDraft : null;
             roundsDraft = preserveEconomy ? roundsInput?.text ?? roundsDraft : null;
             jailFeeDraft = preserveEconomy ? jailFeeInput?.text ?? jailFeeDraft : null;
             debtRoundsDraft = preserveEconomy ? debtRoundsInput?.text ?? debtRoundsDraft : null;
+            boardFeeDraft = preserveEconomy ? boardFeeInput?.text ?? boardFeeDraft : null;
+            rouletteStakeDraft = preserveEconomy ? rouletteStakeInput?.text ?? rouletteStakeDraft : null;
 
             Hide();
             displayed = room;
@@ -108,7 +115,7 @@ namespace Perimeter
             UnityEngine.Object.Destroy(root.gameObject);
             root = null;
             settingsScroll = null;
-            cashInput = bonusInput = roundsInput = jailFeeInput = debtRoundsInput = null;
+            cashInput = bonusInput = roundsInput = jailFeeInput = debtRoundsInput = boardFeeInput = rouletteStakeInput = null;
         }
 
         private void DrawHeader(RoomSnapshot room, Vector2 size)
@@ -150,8 +157,10 @@ namespace Perimeter
                     var limit = room.economy.roundLimit == 0 ? "До победы" : $"Лимит · {room.economy.roundLimit} раундов";
                     ui.Label(panel, $"Старт {room.economy.startingCash} тыс. $ · круг +{room.economy.lapBonus} тыс. $\n"
                         + $"Выход из тюрьмы · {room.economy.jailFee} тыс. $\n"
-                        + $"На погашение долга · {room.economy.debtGraceRounds} раунда\n"
-                        + limit, 16, 391, 318, 106, 15, Ink, FontStyle.Bold, TextAnchor.UpperLeft);
+                        + $"На погашение долга · {room.economy.debtGraceRounds} своих ходов\n"
+                        + $"Сбор с клетки · {room.economy.boardFee} тыс. $\n"
+                        + (room.corner == "roulette" ? $"Рулетка · ±{room.economy.rouletteStake} тыс. $\n" : "")
+                        + limit, 16, 391, 318, 124, 15, Ink, FontStyle.Bold, TextAnchor.UpperLeft);
                 }
             }
 
@@ -212,23 +221,30 @@ namespace Perimeter
             roundsInput = EconomyField(panel, "Лимит раундов (0 — до победы)", roundsDraft ?? room.economy.roundLimit.ToString(), y + 108, 3);
             jailFeeInput = EconomyField(panel, "Выход из тюрьмы (0–10000)", jailFeeDraft ?? room.economy.jailFee.ToString(), y + 144, 5);
             debtRoundsInput = EconomyField(panel, "Ходы на погашение (5–20)", debtRoundsDraft ?? room.economy.debtGraceRounds.ToString(), y + 180, 2);
-            var hint = ui.Label(panel, "", 0, y + 215, 318, 32, 13, Coral);
-            ActionButton(panel, "Сохранить параметры", 0, y + 247, 318, 34, Amber, Background, !controller.Busy, () =>
+            boardFeeInput = EconomyField(panel, "Сбор с клетки (0–10000)", boardFeeDraft ?? room.economy.boardFee.ToString(), y + 216, 5);
+            rouletteStakeInput = EconomyField(panel, "Ставка рулетки (1–10000)", rouletteStakeDraft ?? room.economy.rouletteStake.ToString(), y + 252, 5);
+            var hint = ui.Label(panel, "", 0, y + 287, 318, 32, 13, Coral);
+            ActionButton(panel, "Сохранить параметры", 0, y + 319, 318, 34, Amber, Background, !controller.Busy, () =>
             {
                 if (!int.TryParse(cashInput.text, out var cash) || cash < 100 || cash > 10000
                     || !int.TryParse(bonusInput.text, out var bonus) || bonus < 0 || bonus > 3000
                     || !int.TryParse(roundsInput.text, out var rounds) || rounds < 0 || rounds > 100
                     || !int.TryParse(jailFeeInput.text, out var fee) || fee < 0 || fee > 10000
-                    || !int.TryParse(debtRoundsInput.text, out var grace) || grace < 5 || grace > 20)
+                    || !int.TryParse(debtRoundsInput.text, out var grace) || grace < 5 || grace > 20
+                    || !int.TryParse(boardFeeInput.text, out var boardFee) || boardFee < 0 || boardFee > 10000
+                    || !int.TryParse(rouletteStakeInput.text, out var stake) || stake < 1 || stake > 10000)
                 {
                     hint.text = "Проверьте диапазоны значений.";
                     return;
                 }
 
                 execute(new RoomCommand(RoomAction.Economy, room.code)
-                    { startingCash = cash, lapBonus = bonus, roundLimit = rounds, jailFee = fee, debtGraceRounds = grace });
+                    {
+                        startingCash = cash, lapBonus = bonus, roundLimit = rounds, jailFee = fee,
+                        debtGraceRounds = grace, boardFee = boardFee, rouletteStake = stake
+                    });
             });
-            return y + 294;
+            return y + 366;
         }
 
         private InputField EconomyField(RectTransform panel, string title, string initial, float y, int digits)
@@ -374,6 +390,13 @@ namespace Perimeter
             "invalid_mortgage" => "Эта клетка недоступна для залога или выкупа.",
             "insufficient_funds" => "На это действие не хватает денег.",
             "jail_payment_due" => "Погасите плату за выход из тюрьмы.",
+            "invalid_trade" => "Проверьте деньги и клетки обеих сторон.",
+            "trade_player_unavailable" => "Игрок больше не может участвовать в сделке.",
+            "trade_already_pending" => "Сначала отзовите своё предложение этому игроку.",
+            "trade_not_found" => "Предложение уже закрыто.",
+            "trade_recipient_only" => "Принять сделку может её получатель.",
+            "trade_property_changed" => "Владелец одной из клеток изменился. Сделка не проведена.",
+            "unbalanced_trade" => "У соперников стоимости сторон должны отличаться максимум вдвое.",
             "too_many_attempts" => "Слишком много запросов. Попробуйте позже.",
             _ => "Не удалось связаться с комнатой. Попробуйте снова."
         };

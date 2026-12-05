@@ -104,7 +104,7 @@ public sealed class ClassicMatchTests
         var match = InJail(balance: 450, attempts: 2, properties: [new(2, 0)]);
         Assert.IsNull(match.Act(0, MatchAction.Roll, NonDouble));
         Assert.AreEqual(new DiceRoll(1, 2), match.State.Players[0].ReleaseRoll);
-        Assert.AreEqual(new MatchDebt(0, null, 8, 50, 6), match.State.Debts!.Single());
+        Assert.AreEqual(new MatchDebt(0, null, 8, 50, 6, MatchDebtPurpose.Jail), match.State.Debts!.Single());
         Assert.IsNull(match.Act(0, MatchAction.Mortgage, UnexpectedRoll, 2));
         Assert.IsEmpty(match.State.Debts!);
         Assert.IsFalse(match.State.Players[0].Jailed);
@@ -119,7 +119,7 @@ public sealed class ClassicMatchTests
         state.Players[0] = state.Players[0] with { Balance = 20 };
         var match = new ClassicMatch(Board, MatchOptions.Default, state with { Properties = [new(2, 0), new(3, 1)] });
         Assert.IsNull(match.Act(0, MatchAction.Roll, NonDouble));
-        Assert.AreEqual(new MatchDebt(0, 1, 3, 20, 6), match.State.Debts!.Single());
+        Assert.AreEqual(new MatchDebt(0, 1, 3, 20, 6, MatchDebtPurpose.Rent), match.State.Debts!.Single());
         Assert.AreEqual("invalid_mortgage", match.Act(0, MatchAction.Mortgage, UnexpectedRoll, 3));
         Assert.IsNull(match.Act(0, MatchAction.Mortgage, UnexpectedRoll, 2));
         Assert.IsEmpty(match.State.Debts!);

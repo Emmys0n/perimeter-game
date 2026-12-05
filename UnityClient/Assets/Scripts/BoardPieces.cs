@@ -22,6 +22,38 @@ namespace Perimeter
         }
     }
 
+    internal sealed class BoardBanknote : MaskableGraphic
+    {
+        protected override void OnPopulateMesh(VertexHelper vertices)
+        {
+            vertices.Clear();
+            var rect = GetPixelAdjustedRect();
+            var ink = Hex("#1C694F");
+            var paper = Hex("#C5E8AF");
+            var green = Hex("#44885B");
+
+            Box(.10f, .15f, .90f, .85f, ink);
+            Box(.15f, .24f, .80f, .52f, green);
+            Box(0, 0, .90f, .85f, ink);
+            Box(.05f, .09f, .80f, .67f, paper);
+
+            var radius = rect.height * .19f;
+            var center = Point(.45f, .425f);
+            BoardMesh.Disc(vertices, center, radius, green);
+            BoardMesh.Disc(vertices, center, radius * .64f, paper);
+            BoardMesh.Disc(vertices, Point(.19f, .425f), radius * .27f, green);
+            BoardMesh.Disc(vertices, Point(.71f, .425f), radius * .27f, green);
+
+            Vector2 Point(float x, float y) => new(rect.xMin + rect.width * x, rect.yMin + rect.height * y);
+
+            void Box(float x, float y, float width, float height, Color fill)
+            {
+                var position = Point(x, y);
+                BoardMesh.Box(vertices, position.x, position.y, rect.width * width, rect.height * height, fill);
+            }
+        }
+    }
+
     internal sealed class BoardDiamond : MaskableGraphic
     {
         protected override void OnPopulateMesh(VertexHelper vertices)

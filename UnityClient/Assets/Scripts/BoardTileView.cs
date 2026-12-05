@@ -89,8 +89,8 @@ namespace Perimeter
                 DrawFee(tile, cell, width, height);
             else if (cell.EffectId == "event")
                 DrawIcon(tile, cell, activeCorner, 3, 3, width - 6, height - 6);
-            else if (cell.IsProperty && LoadBrandIcon(brand) != null)
-                DrawIcon(tile, cell, activeCorner, 4, 4, width - 8, height - 8, brand);
+            else if (cell.IsProperty && LoadBrandIcon(brand) is { } logo)
+                DrawCenteredIcon(tile, logo, 4, 4, width - 8, height - 8, rotateWide: true);
             else if (cell.IsProperty && width > height)
             {
                 var iconWidth = height - 6;
@@ -135,16 +135,27 @@ namespace Perimeter
         private void DrawFee(RectTransform tile, BoardCell cell, float width, float height)
         {
             var faceHeight = cell.Fee > 0 ? height - 13 : height;
+            DrawFeeIcon(tile, cell, 0, 0, width, faceHeight);
+            if (cell.Fee > 0) TileLabel(tile, "−" + FormatPrice(cell.Fee), 2, height - 14, width - 4, 13, 10);
+        }
+
+        public void DrawFeeIcon(RectTransform parent, BoardCell cell, float x, float y, float width, float height)
+        {
+            Graphic icon;
             if (cell.EffectId == "diamond")
             {
-                var size = Mathf.Min(width, faceHeight) * .6f;
-                var gem = ui.Box(tile, "Алмаз", (width - size) / 2, (faceHeight - size) / 2, size, size)
+                var size = Mathf.Min(width, height) * .6f;
+                icon = ui.Box(parent, "Алмаз", x + (width - size) / 2, y + (height - size) / 2, size, size)
                     .gameObject.AddComponent<BoardDiamond>();
-                gem.raycastTarget = false;
             }
             else
-                ui.Label(tile, "$", 2, 0, width - 4, faceHeight, 22, Hex("#247967"), FontStyle.Bold, TextAnchor.MiddleCenter);
-            if (cell.Fee > 0) TileLabel(tile, "−" + FormatPrice(cell.Fee), 2, height - 14, width - 4, 13, 10);
+            {
+                var billWidth = Mathf.Min(width * .8f, height * 1.2f);
+                var billHeight = billWidth * .65f;
+                icon = ui.Box(parent, "Купюра", x + (width - billWidth) / 2, y + (height - billHeight) / 2,
+                    billWidth, billHeight).gameObject.AddComponent<BoardBanknote>();
+            }
+            icon.raycastTarget = false;
         }
 
         private void DrawJail(RectTransform tile, float width, float height)
@@ -238,9 +249,17 @@ namespace Perimeter
             var icon = LoadBrandIcon(brand);
             if (icon == null && index >= 0) icon = LoadAtlasIcon(index);
             if (icon == null) return;
-            var area = ui.Box(parent, "Значок клетки", x, y, width, height);
+            DrawCenteredIcon(parent, icon, x, y, width, height);
+        }
+
+        private void DrawCenteredIcon(RectTransform parent, Sprite icon, float x, float y, float width, float height,
+            bool rotateWide = false)
+        {
+            var rotate = rotateWide && height > width && icon.rect.width >= icon.rect.height * 1.5f;
+            var area = ui.Box(parent, "Значок клетки", x, y, rotate ? height : width, rotate ? width : height);
             area.pivot = new Vector2(.5f, .5f);
             area.anchoredPosition = new Vector2(x + width / 2, -y - height / 2);
+            if (rotate) area.localRotation = Quaternion.Euler(0, 0, 90);
             var image = area.gameObject.AddComponent<Image>();
             image.sprite = icon;
             image.preserveAspect = true;

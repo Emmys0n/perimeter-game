@@ -210,7 +210,9 @@ namespace Perimeter
 
             const float pictureWidth = 81;
             var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51, Hex(palette.raised));
-            if (standard && cell.EffectId is not ("fee" or "corner-rest"))
+            if (standard && cell.EffectId is ("fee" or "diamond"))
+                tiles.DrawFeeIcon(picture, cell, 3, 2, pictureWidth - 6, 47);
+            else if (standard && cell.EffectId != "corner-rest")
                 tiles.DrawIcon(picture, cell, room.corner, 3, 2, pictureWidth - 6, 47, skin.CellBrand(cell));
             else if (skin.CellImage(cell) == BoardSkin.DefaultCellImage)
                 ui.Label(picture, skin.CellLabel(cell), 0, 4, pictureWidth, 43, 13, ink, FontStyle.Bold, TextAnchor.MiddleCenter);

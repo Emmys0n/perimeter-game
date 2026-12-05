@@ -3,7 +3,7 @@ using System.Collections;
 
 namespace Perimeter
 {
-    internal enum RoomAction { Create, Join, Settings, Economy, Seat, Ready, Start, Move, Leave }
+    internal enum RoomAction { Create, Join, Settings, Economy, Seat, Ready, Start, Move, Trade, Leave }
 
     internal interface IRoomApi
     {
@@ -29,8 +29,18 @@ namespace Perimeter
         public int startingCash;
         public int lapBonus;
         public int roundLimit;
+        public int jailFee;
+        public int debtGraceRounds;
+        public int boardFee;
+        public int rouletteStake;
         public int expectedRevision;
         public string gameAction;
+        public int position;
+        public string tradeAction;
+        public int tradeId;
+        public int targetSeat;
+        public RoomTradeSide offer;
+        public RoomTradeSide request;
         public int seat;
         public bool ready;
     }
@@ -72,6 +82,10 @@ namespace Perimeter
         public int startingCash;
         public int lapBonus;
         public int roundLimit;
+        public int jailFee;
+        public int debtGraceRounds;
+        public int boardFee;
+        public int rouletteStake;
     }
 
     [Serializable]
@@ -80,11 +94,32 @@ namespace Perimeter
         public int round;
         public int turnSeat;
         public string phase;
+        public bool bonusRoll;
         public RoomDice lastRoll;
         public RoomMatchEvent lastEvent;
+        public RoomMatchEvent[] recentEvents;
         public RoomProperty[] properties;
         public RoomMatchPlayer[] players;
         public int[] winners;
+        public int jackpot;
+        public RoomTrade[] trades;
+    }
+
+    [Serializable]
+    internal sealed class RoomTradeSide
+    {
+        public int cash;
+        public int[] properties;
+    }
+
+    [Serializable]
+    internal sealed class RoomTrade
+    {
+        public int id;
+        public int fromSeat;
+        public int toSeat;
+        public RoomTradeSide offer;
+        public RoomTradeSide request;
     }
 
     [Serializable]
@@ -100,7 +135,7 @@ namespace Perimeter
     }
 
     [Serializable]
-    internal sealed class RoomProperty { public int position; public int seat; }
+    internal sealed class RoomProperty { public int position; public int seat; public bool mortgaged; }
 
     [Serializable]
     internal sealed class RoomMatchPlayer
@@ -110,6 +145,12 @@ namespace Perimeter
         public int position;
         public int balance;
         public bool eliminated;
+        public bool jailed;
+        public int jailAttempts;
+        public bool hasReleaseRoll;
+        public bool waitingForJailPayment;
+        public int debt;
+        public int debtDueRound;
     }
 
     [Serializable]

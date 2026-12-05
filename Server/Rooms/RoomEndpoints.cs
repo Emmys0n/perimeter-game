@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Perimeter.Server.Accounts;
 using Perimeter.Server.Matches;
 
@@ -32,21 +31,39 @@ internal static class RoomEndpoints
         rooms.MapPost("/economy", (EconomyRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, account => store.Apply(account, request.Code,
                 room => request is { StartingCash: int cash, LapBonus: int bonus, RoundLimit: int limit }
-                    ? room.SetEconomy(account.Id, new MatchOptions(cash, bonus, limit)) : "invalid_economy")));
+                    ? room.SetEconomy(account.Id, new MatchOptions(cash, bonus, limit,
+                        request.JailFee ?? room.Settings.Economy.JailFee,
+                        request.DebtGraceRounds ?? room.Settings.Economy.DebtGraceRounds,
+                        request.BoardFee ?? room.Settings.Economy.BoardFee,
+                        request.RouletteStake ?? room.Settings.Economy.RouletteStake)) : "invalid_economy")));
         rooms.MapPost("/move", (MoveRequest request, HttpContext context, AccountService accounts,
-                IRoomStore store, IBoardRulesCatalog boards) =>
+                IRoomStore store, IBoardRulesCatalog boards, IDiceSource dice, IChanceSource chance) =>
             ForAccount(context, accounts, account =>
             {
                 var action = request.GameAction switch
                 {
                     "roll" => MatchAction.Roll, "buy" => MatchAction.Buy, "end" => MatchAction.End,
-                    "forfeit" => MatchAction.Forfeit, _ => (MatchAction?)null
+                    "forfeit" => MatchAction.Forfeit, "mortgage" => MatchAction.Mortgage,
+                    "redeem" => MatchAction.Redeem, "roulette-play" => MatchAction.RoulettePlay,
+                    "roulette-pass" => MatchAction.RoulettePass, _ => (MatchAction?)null
                 };
                 return action.HasValue && request.ExpectedRevision is int revision
                     ? store.Apply(account, request.Code, room => room.Play(account.Id, revision, action.Value, boards,
-                        () => new DiceRoll(RandomNumberGenerator.GetInt32(1, 7), RandomNumberGenerator.GetInt32(1, 7))))
+                        dice.Roll, request.Position, chance.Next))
                     : new RoomResult(Error: "invalid_match_action");
             }));
+        rooms.MapPost("/trade", (TradeRequest request, HttpContext context, AccountService accounts, IRoomStore store,
+                IBoardRulesCatalog boards, IChanceSource chance) =>
+            ForAccount(context, accounts, account => store.Apply(account, request.Code, room => request switch
+            {
+                { TradeAction: "propose", ExpectedRevision: int revision, TargetSeat: int target,
+                    Offer: { Cash: int offered } offer, Request: { Cash: int requested } other } =>
+                    room.ProposeTrade(account.Id, revision, boards, target, new TradeSide(offered, offer.Properties ?? []),
+                        new TradeSide(requested, other.Properties ?? [])),
+                { TradeAction: "accept" or "cancel", ExpectedRevision: int revision, TradeId: int id } =>
+                    room.ResolveTrade(account.Id, revision, boards, chance.Next, id, request.TradeAction == "accept"),
+                _ => "invalid_trade"
+            })));
         rooms.MapPost("/ready", (ReadyRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, account => store.Apply(account, request.Code,
                 room => request.Ready.HasValue ? room.SetReady(account.Id, request.Ready.Value) : "invalid_ready")));
@@ -65,9 +82,10 @@ internal static class RoomEndpoints
         if (result.Error == null) return Results.Ok(new { result.Room });
         var status = result.Error switch
         {
-            "room_not_found" or "not_in_room" => StatusCodes.Status404NotFound,
-            "host_only" => StatusCodes.Status403Forbidden,
-            "invalid_room_options" or "invalid_seat" or "invalid_ready" or "invalid_economy" => StatusCodes.Status400BadRequest,
+            "room_not_found" or "not_in_room" or "trade_not_found" => StatusCodes.Status404NotFound,
+            "host_only" or "trade_recipient_only" => StatusCodes.Status403Forbidden,
+            "invalid_room_options" or "invalid_seat" or "invalid_ready" or "invalid_economy" or "invalid_trade" =>
+                StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status409Conflict
         };
         return Results.Json(new { code = result.Error }, statusCode: status);
@@ -78,7 +96,11 @@ internal static class RoomEndpoints
     private sealed record CodeRequest(string? Code);
     private sealed record SettingsRequest(string? Code, string? Mode, string? Theme, string? Corner, string? LayoutPreference);
     private sealed record SeatRequest(string? Code, int? Seat);
-    private sealed record EconomyRequest(string? Code, int? StartingCash, int? LapBonus, int? RoundLimit);
-    private sealed record MoveRequest(string? Code, string? GameAction, int? ExpectedRevision);
+    private sealed record EconomyRequest(string? Code, int? StartingCash, int? LapBonus, int? RoundLimit,
+        int? JailFee, int? DebtGraceRounds, int? BoardFee, int? RouletteStake);
+    private sealed record MoveRequest(string? Code, string? GameAction, int? ExpectedRevision, int? Position);
+    private sealed record TradeRequest(string? Code, string? TradeAction, int? ExpectedRevision, int? TargetSeat, int? TradeId,
+        TradeSideRequest? Offer, TradeSideRequest? Request);
+    private sealed record TradeSideRequest(int? Cash, int[]? Properties);
     private sealed record ReadyRequest(string? Code, bool? Ready);
 }

@@ -15,11 +15,15 @@ internal sealed class Room
         Code = code;
         HostId = hostId;
         var savedMode = RoomCatalog.FindMode(mode) ?? throw new InvalidOperationException($"Unknown saved room mode '{mode}'.");
-        Settings = new RoomSettings(savedMode, theme, corner, layoutPreference, economy);
+        var graceExtension = Math.Max(0, MatchOptions.MinimumDebtGraceRounds - economy.DebtGraceRounds);
+        Settings = new RoomSettings(savedMode, theme, corner, layoutPreference,
+            economy with { DebtGraceRounds = economy.DebtGraceRounds + graceExtension });
         Match = match;
         Revision = revision;
         this.members = members.ToList();
         Game = Started ? game ?? CreateGame() : null;
+        if (graceExtension > 0 && Game?.Debts is { Length: > 0 } debts)
+            Game = Game with { Debts = debts.Select(debt => debt with { DueRound = debt.DueRound + graceExtension }).ToArray() };
     }
 
     public static Room Create(string code, CurrentAccount host) =>
@@ -131,14 +135,27 @@ internal sealed class Room
         return null;
     }
 
-    public string? Play(long accountId, int expectedRevision, MatchAction action, IBoardRulesCatalog boards, Func<DiceRoll> roll)
+    public string? Play(long accountId, int expectedRevision, MatchAction action, IBoardRulesCatalog boards,
+        Func<DiceRoll> roll, int? position = null, Func<int, int>? choose = null) =>
+        ApplyGameAction(accountId, expectedRevision, boards, choose, (match, seat) => match.Act(seat, action, roll, position));
+
+    public string? ProposeTrade(long accountId, int expectedRevision, IBoardRulesCatalog boards,
+        int target, TradeSide offer, TradeSide request) =>
+        ApplyGameAction(accountId, expectedRevision, boards, null, (match, seat) => match.ProposeTrade(seat, target, offer, request));
+
+    public string? ResolveTrade(long accountId, int expectedRevision, IBoardRulesCatalog boards,
+        Func<int, int> choose, int id, bool accept) =>
+        ApplyGameAction(accountId, expectedRevision, boards, choose, (match, seat) => match.ResolveTrade(seat, id, accept));
+
+    private string? ApplyGameAction(long accountId, int expectedRevision, IBoardRulesCatalog boards,
+        Func<int, int>? choose, Func<ClassicMatch, int, string?> apply)
     {
         if (Game is not { } state || Match is not { } configuration) return "match_not_started";
         if (Revision != expectedRevision) return "match_changed";
         if (Member(accountId) is not { Active: true, Seat: { } seat }) return "not_in_room";
 
-        var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state);
-        var error = match.Act(seat, action, roll);
+        var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state, Settings.Corner, choose);
+        var error = apply(match, seat);
         if (error != null) return error;
         Game = match.State;
         Revision++;
@@ -181,7 +198,15 @@ internal sealed class Room
             RoomCatalog.AvailableModes, RoomCatalog.AvailableThemes, RoomCatalog.AvailableCorners, RoomCatalog.AvailableLayouts,
             Settings.Economy, Game == null ? null : new RoomGameSnapshot(Game.Round,
                 Game.Phase == MatchPhase.Finished ? -1 : Game.Players[Game.TurnIndex].Seat, Game.Phase.ToString().ToLowerInvariant(),
-                Game.LastRoll, Game.LastEvent, Game.Properties, Game.Players, Game.Winners));
+                Game.LastRoll, Game.LastEvent, Game.Properties, Game.Players.Select(player =>
+                {
+                    var debts = (Game.Debts ?? []).Where(debt => debt.Seat == player.Seat).ToArray();
+                    return new RoomMatchPlayer(player.Seat, player.Team, player.Position, player.Balance, player.Eliminated,
+                        player.Jailed, player.JailAttempts, player.ReleaseRoll != null,
+                        debts.Any(debt => debt.IsJailFee), debts.Sum(debt => debt.Amount),
+                        debts.Length == 0 ? 0 : debts.Min(debt => debt.DueRound));
+                }).ToArray(), Game.Winners, Game.RecentEvents ?? [], Game.Doubles > 0 && Game.Phase == MatchPhase.Roll,
+                Game.Jackpot, (Game.Trades ?? []).Where(trade => viewer.Seat is { } seat && trade.Involves(seat)).ToArray()));
     }
 
     private string? StartBlocker()
@@ -213,4 +238,7 @@ internal sealed record RoomSnapshot(string Code, string Mode, string Theme, stri
     IReadOnlyList<RoomChoice> Themes, IReadOnlyList<RoomChoice> Corners, IReadOnlyList<RoomChoice> Layouts,
     MatchOptions Economy, RoomGameSnapshot? Game);
 internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
-    PropertyOwner[] Properties, MatchPlayerState[] Players, int[] Winners);
+    PropertyOwner[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
+    int Jackpot, MatchTrade[] Trades);
+internal sealed record RoomMatchPlayer(int Seat, int Team, int Position, int Balance, bool Eliminated, bool Jailed,
+    int JailAttempts, bool HasReleaseRoll, bool WaitingForJailPayment, int Debt, int DebtDueRound);

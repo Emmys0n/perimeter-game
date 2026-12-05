@@ -9,6 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddAccountServices();
 builder.Services.AddSingleton<IRoomStore, SqliteRoomStore>();
 builder.Services.AddSingleton<IBoardRulesCatalog, BoardRulesCatalog>();
+builder.Services.AddSingleton<IDiceSource, RandomDiceSource>();
+builder.Services.AddSingleton<IChanceSource, RandomChanceSource>();
 var app = builder.Build();
 var webRoot = app.Configuration["WebBuild"];
 var releaseRoot = app.Configuration["ReleaseRoot"];

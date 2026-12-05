@@ -1,10 +1,17 @@
 namespace Perimeter.Server.Matches;
 
-internal sealed record MatchOptions(int StartingCash, int LapBonus, int RoundLimit)
+internal sealed record MatchOptions(int StartingCash, int LapBonus, int RoundLimit, int JailFee = 500,
+    int DebtGraceRounds = 5, int BoardFee = 50, int RouletteStake = 100)
 {
-    public static MatchOptions Default { get; } = new(1500, 200, 30);
+    public const int JailAttemptLimit = 3;
+    public const int MinimumDebtGraceRounds = 5;
+    public static MatchOptions Default { get; } = new(1500, 200, 0);
 
     public bool IsValid() => StartingCash is >= 100 and <= 10000
         && LapBonus is >= 0 and <= 3000
-        && RoundLimit is >= 1 and <= 100;
+        && RoundLimit is >= 0 and <= 100
+        && JailFee is >= 0 and <= 10000
+        && DebtGraceRounds is >= MinimumDebtGraceRounds and <= 20
+        && BoardFee is >= 0 and <= 10000
+        && RouletteStake is >= 1 and <= 10000;
 }

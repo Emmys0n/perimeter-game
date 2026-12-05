@@ -210,7 +210,21 @@ namespace Perimeter
             settingsScroll.horizontal = false;
             settingsScroll.movementType = ScrollRect.MovementType.Clamped;
             settingsScroll.scrollSensitivity = 34;
+            settingsScroll.verticalScrollbar = DrawSettingsScrollbar(panel, viewportHeight);
             settingsScroll.verticalNormalizedPosition = Mathf.Clamp01(settingsPosition);
+        }
+
+        private Scrollbar DrawSettingsScrollbar(RectTransform panel, float height)
+        {
+            var track = ui.Panel(panel, "Прокрутка настроек", 337, 50, 10, height, Line);
+            track.GetComponent<Image>().raycastTarget = true;
+            var handle = ui.Panel(track, "Ползунок", 0, 0, 10, height, Muted);
+            handle.sizeDelta = Vector2.zero;
+            var scrollbar = track.gameObject.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.handleRect = handle;
+            scrollbar.targetGraphic = handle.GetComponent<Image>();
+            return scrollbar;
         }
 
         private float DrawEconomy(RectTransform panel, RoomSnapshot room, float y)

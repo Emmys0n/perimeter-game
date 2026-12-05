@@ -108,10 +108,11 @@ namespace Perimeter
 
         public MatchCosmeticView(PrototypeUi ui) => this.ui = ui;
 
-        public void Dice(RectTransform root, DiceStyle style, int first, int second, float centerX, float y, float size)
+        public void Dice(RectTransform root, DiceStyle style, int first, int second, float centerX, float y, float size,
+            float rolledAt = -1)
         {
-            Die(root, style, first, centerX - size - size / 8, y, size);
-            Die(root, style, second, centerX + size / 8, y, size);
+            Die(root, style, first, centerX - size - size / 8, y, size, rolledAt, 1);
+            Die(root, style, second, centerX + size / 8, y, size, rolledAt, -1);
         }
 
         public void Cell(RectTransform tile, CellStyle style, float width, float height)
@@ -133,15 +134,25 @@ namespace Perimeter
             }
         }
 
-        private void Die(RectTransform root, DiceStyle style, int value, float x, float y, float size)
+        private void Die(RectTransform root, DiceStyle style, int value, float x, float y, float size, float rolledAt, int spin)
         {
             var die = ui.Panel(root, style.id + " " + value, x, y, size, size, Hex(style.edge));
             var inset = size / 16;
             ui.Panel(die, "Die face", inset, inset, size - 2 * inset, size - 2 * inset, Hex(style.face));
             var dot = size / 9;
-            foreach (var index in PipPositions[value])
-                ui.Panel(die, "Pip", size * (0.26f + 0.24f * (index % 3)) - dot / 2,
-                    size * (0.26f + 0.24f * (index / 3)) - dot / 2, dot, dot, Hex(style.ink));
+            if (rolledAt < 0 || Time.unscaledTime >= rolledAt + BoardDieMotion.Duration)
+            {
+                foreach (var index in PipPositions[value]) Dot(index);
+                return;
+            }
+
+            die.pivot = new Vector2(.5f, .5f);
+            die.anchoredPosition = new Vector2(x + size / 2, -y - size / 2);
+            var dots = Enumerable.Range(0, 9).Select(index => Dot(index).gameObject).ToArray();
+            die.gameObject.AddComponent<BoardDieMotion>().Initialize(die, dots, PipPositions, value, rolledAt, spin);
+
+            RectTransform Dot(int index) => ui.Panel(die, "Pip", size * (0.26f + 0.24f * (index % 3)) - dot / 2,
+                size * (0.26f + 0.24f * (index / 3)) - dot / 2, dot, dot, Hex(style.ink));
         }
     }
 }

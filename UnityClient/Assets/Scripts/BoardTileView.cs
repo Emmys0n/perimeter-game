@@ -14,6 +14,7 @@ namespace Perimeter
         private static readonly Color Paper = Hex("#FCF8EF");
         private static readonly Color TileInk = Hex("#19263B");
         private static Sprite[] atlasIcons;
+        private static Dictionary<string, Sprite> brandIcons;
         private readonly PrototypeUi ui;
         private readonly Dictionary<string, Texture2D> images = new(StringComparer.Ordinal);
 
@@ -80,6 +81,7 @@ namespace Perimeter
             var tile = ui.Panel(edge, "Лицевая сторона", 1.5f, 1.5f, width, height, faceColor);
 
             var label = labelOverride ?? skin.CellLabel(cell);
+            var brand = skin.CellBrand(cell);
             if (cell.EffectId is "penalty" or "detention" or "detention-release")
                 DrawJail(tile, width, height);
             else if (!cell.IsProperty && cell.EffectId == "fee")
@@ -89,13 +91,13 @@ namespace Perimeter
             else if (cell.IsProperty && width > height)
             {
                 var iconWidth = height - 6;
-                DrawIcon(tile, cell, activeCorner, 2, 3, iconWidth, height - 6);
+                DrawIcon(tile, cell, activeCorner, 2, 3, iconWidth, height - 6, brand);
                 TileLabel(tile, label, iconWidth + 2, 1, width - iconWidth - 5, height - 2, 10);
             }
             else
             {
                 var labelHeight = cell.IsProperty ? 15f : 17f;
-                DrawIcon(tile, cell, activeCorner, 3, 4, width - 6, height - labelHeight - 5);
+                DrawIcon(tile, cell, activeCorner, 3, 4, width - 6, height - labelHeight - 5, brand);
                 TileLabel(tile, label, 1, height - labelHeight - 1, width - 2, labelHeight,
                     width >= cornerDepth - 5 ? 11 : 9);
             }
@@ -190,7 +192,8 @@ namespace Perimeter
             }
         }
 
-        public void DrawIcon(RectTransform parent, BoardCell cell, string activeCorner, float x, float y, float width, float height)
+        public void DrawIcon(RectTransform parent, BoardCell cell, string activeCorner, float x, float y, float width, float height,
+            string brand = null)
         {
             var index = cell.EffectId switch
             {
@@ -206,13 +209,49 @@ namespace Perimeter
                 }
             };
             if (index < 0) return;
-            var icon = LoadAtlasIcon(index);
+            var icon = LoadBrandIcon(brand) ?? LoadAtlasIcon(index);
             if (icon == null) return;
             var area = ui.Box(parent, "Значок клетки", x, y, width, height);
             var image = area.gameObject.AddComponent<Image>();
             image.sprite = icon;
             image.preserveAspect = true;
             image.raycastTarget = false;
+        }
+
+        private static Sprite LoadBrandIcon(string brand)
+        {
+            if (string.IsNullOrEmpty(brand)) return null;
+            if (brandIcons == null)
+            {
+                brandIcons = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+                var file = Resources.Load<TextAsset>("InterfaceArt/BoardBrandLogos");
+                var atlas = InterfaceTheme.Illustration("BrandLogos");
+                if (file == null || atlas == null) return null;
+                var icons = JsonUtility.FromJson<BrandIconAtlas>(file.text);
+                if (icons?.slugs == null || icons.columns <= 0 || icons.rows <= 0 || icons.slugs.Length > icons.columns * icons.rows)
+                    return null;
+                var texture = atlas.texture;
+                var width = texture.width / icons.columns;
+                var height = texture.height / icons.rows;
+                for (var index = 0; index < icons.slugs.Length; index++)
+                {
+                    const int inset = 12;
+                    var rect = new Rect(index % icons.columns * width + inset,
+                        (icons.rows - 1 - index / icons.columns) * height + inset, width - 2 * inset, height - 2 * inset);
+                    brandIcons.Add(icons.slugs[index], Sprite.Create(texture, rect, new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect));
+                }
+            }
+            return brandIcons.TryGetValue(brand, out var icon) ? icon : null;
+        }
+
+        [Serializable]
+        private sealed class BrandIconAtlas
+        {
+#pragma warning disable CS0649
+            public int columns;
+            public int rows;
+            public string[] slugs;
+#pragma warning restore CS0649
         }
 
         private static Sprite LoadAtlasIcon(int index)

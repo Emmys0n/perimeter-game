@@ -66,11 +66,19 @@ namespace Perimeter
 
             var definition = boards.Load(layout.Value, ruleset);
             var playing = room.game != null;
-            if (playing) ObserveMatch(room, busy, notice);
-            const float dockWidth = 248;
-            const float dockGap = 22;
-            var size = Mathf.Min(height, width - (playing ? dockWidth + dockGap : 0));
-            var left = (width - size - (playing ? dockWidth + dockGap : 0)) / 2;
+            if (playing)
+            {
+                ObserveMatch(room, busy, notice);
+                ObserveMotion(room.game, definition.Cells.Count);
+            }
+            const float dockGap = 18;
+            var rows = playing ? (room.game.players.Length + 1) / 2 : 0;
+            var dockWidth = playing && rows > 0 ? Mathf.Min(128, (height - 104 - (rows - 1) * 8) / rows) : 0;
+            var size = Mathf.Min(height, width - (playing ? 2 * (dockWidth + dockGap) : 0));
+            var left = (width - size) / 2;
+            var top = (height - size) / 2;
+            var leftPlayers = room.game?.players.Take(rows).ToArray();
+            var rightPlayers = room.game?.players.Skip(rows).ToArray();
             var panel = ui.Box(root, "Игровой стол", x, y, width, height);
             RectTransform body = null;
             Redraw();
@@ -84,9 +92,12 @@ namespace Perimeter
                     UnityEngine.Object.Destroy(body.gameObject);
                 }
                 body = ui.Box(panel, "Поле и игроки", 0, 0, width, height);
-                DrawField(body, room, skin, definition, left, (height - size) / 2, size, busy, notice, Redraw);
-                if (playing) DrawRoster(body, room, skin, left + size + dockGap, (height - size) / 2,
-                    dockWidth, size, busy, returnToLobby, Redraw);
+                DrawField(body, room, skin, definition, left, top, size, busy, notice, Redraw);
+                if (playing)
+                {
+                    DrawRoster(body, room, skin, leftPlayers, left - dockGap - dockWidth, top, dockWidth, size, busy, returnToLobby, Redraw);
+                    DrawRoster(body, room, skin, rightPlayers, left + size + dockGap, top, dockWidth, size, busy, returnToLobby, Redraw);
+                }
             }
         }
 
@@ -107,6 +118,7 @@ namespace Perimeter
             var groupOwners = game == null ? null : CompleteGroupOwners.Resolve(definition, game.properties);
             var playerStyles = game?.players.ToDictionary(player => player.seat, player => player.skins);
             var cornerName = room.corners?.FirstOrDefault(choice => choice.id == room.corner)?.name;
+            var faces = new RectTransform[definition.Cells.Count];
             for (var index = 0; index < definition.Cells.Count; index++)
             {
                 var cellIndex = index;
@@ -125,18 +137,24 @@ namespace Perimeter
                 var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, selected,
                     () => Select(cellIndex), property?.mortgaged == true, cornerLabel, property?.level ?? 0, room.corner,
                     splitJail ? () => Select(cellIndex + 1) : null);
+                faces[index] = tile.Art;
                 if (game != null)
                 {
                     if (groupOwners[index] >= 0 && playerStyles.TryGetValue(groupOwners[index], out var style))
                         cosmeticView.Cell(tile.Art, cosmetics.CellsFor(style?.cells), tile.ArtSize, tile.ArtHeight);
                     if (property != null)
                         tiles.DrawBranches(tile.Art, property.level, 2, 1, tile.ArtSize - 4, property.level == 5 ? 12 : 8);
-                    var jail = definition.ClockwiseFromTopLeft && cell.EffectId is "penalty" or "detention" or "detention-release";
-                    DrawTokens(tile.Art, game, skin, index, tile.ArtSize, tile.ArtHeight, jail, property?.level ?? 0);
                 }
-                if (splitJail && ++index < definition.Cells.Count && game != null)
-                    DrawTokens(tile.Art, game, skin, index, tile.ArtSize, tile.ArtHeight, true, 0);
+                if (splitJail) faces[++index] = tile.Art;
             }
+            if (game != null)
+                for (var index = 0; index < faces.Length; index++)
+                {
+                    var effect = definition.Cells[index].EffectId;
+                    var jail = definition.ClockwiseFromTopLeft && effect is "penalty" or "detention" or "corner-rest" or "detention-release";
+                    var level = Array.Find(game.properties, item => item.position == index)?.level ?? 0;
+                    DrawTokens(board, faces, game, skin, index, jail, level);
+                }
 
             if (selectedCell >= 0)
             {
@@ -191,7 +209,7 @@ namespace Perimeter
             const float pictureWidth = 81;
             var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51, Hex(palette.raised));
             if (standard && cell.EffectId is not ("fee" or "corner-rest"))
-                tiles.DrawIcon(picture, cell, room.corner, 3, 2, pictureWidth - 6, 47);
+                tiles.DrawIcon(picture, cell, room.corner, 3, 2, pictureWidth - 6, 47, skin.CellBrand(cell));
             else if (skin.CellImage(cell) == BoardSkin.DefaultCellImage)
                 ui.Label(picture, skin.CellLabel(cell), 0, 4, pictureWidth, 43, 13, ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             else
@@ -273,10 +291,14 @@ namespace Perimeter
             _ => "Остановка без дополнительного действия."
         };
 
-        private void DrawTokens(RectTransform tile, RoomGame game, BoardSkin skin, int position, float width, float height,
+        private void DrawTokens(RectTransform board, RectTransform[] faces, RoomGame game, BoardSkin skin, int position,
             bool jail, int level)
         {
             var occupants = game.players.Where(player => !player.eliminated && player.position == position).ToArray();
+            if (occupants.Length == 0) return;
+            var tile = faces[position];
+            var width = tile.rect.width;
+            var height = tile.rect.height;
             var tokenSize = Mathf.Min(occupants.Length <= 2 ? 17f : occupants.Length <= 6 ? 12f : 9f, Mathf.Min(width, height) / 2);
             var spacing = tokenSize + 1;
             var columns = Mathf.Max(1, Mathf.FloorToInt((width - 4) / spacing));
@@ -288,10 +310,12 @@ namespace Perimeter
                 var index = jail && player.jailed ? inmates++ : visitors++;
                 var (x, y) = jail ? JailPosition(index, player.jailed) :
                     (2 + index % columns * spacing, Mathf.Min(top + index / columns * spacing, height - tokenSize - 2));
-                var pawn = ui.Box(tile, "Фишка " + (player.seat + 1), x, y, tokenSize, tokenSize)
-                    .gameObject.AddComponent<BoardPawn>();
+                var point = board.InverseTransformPoint(tile.TransformPoint(new Vector3(x, -y)));
+                var piece = ui.Box(board, "Фишка " + (player.seat + 1), point.x, -point.y, tokenSize, tokenSize);
+                var pawn = piece.gameObject.AddComponent<BoardPawn>();
                 pawn.color = Hex(skin.TokenColor(player.seat));
                 pawn.raycastTarget = false;
+                AnimatePawn(piece, board, faces, player.seat, tokenSize);
             }
 
             (float X, float Y) JailPosition(int index, bool imprisoned)
@@ -332,16 +356,20 @@ namespace Perimeter
             var tile = skin.CellName(board.Cells[last.position]);
             return last.kind switch
             {
-                "roll" => player + " · " + (last.dice == null ? "" : $"{last.dice.first} + {last.dice.second} → ") + tile + (last.amount > 0 ? " · за круг +" + Money(last.amount) : ""),
-                "buy" => $"{player} купил «{tile}» за {Money(last.amount)}",
-                "rent" => $"{player} заплатил {Money(last.amount)} аренды",
-                "rent_debt" => $"{player} должен {Money(last.amount)} за аренду",
+                "dice" when last.dice != null => $"{player} выбрасывает {last.dice.first}:{last.dice.second}" +
+                    (last.extraRoll ? " и получает ещё один ход, так как выпал дубль." : "."),
+                "roll" => $"{player} попадает на «{tile}»." + (last.amount > 0 ? $" За круг получает {Money(last.amount)}." : ""),
+                "buy" => $"{player} покупает «{tile}» за {Money(last.amount)}.",
+                "rent" => $"{player} платит за аренду «{tile}» {Money(last.amount)}.",
+                "rent_debt" => $"{player} остаётся должен {Money(last.amount)} за аренду «{tile}».",
+                "land_mortgaged" => $"{player} попадает на «{tile}» и ничего не платит, так как поле заложено.",
                 "board_fee" => $"{player} внёс сбор {Money(last.amount)}",
                 "fee_debt" => $"{player} должен {Money(last.amount)} за сбор",
                 "jackpot" => $"{player} получил джекпот {Money(last.amount)}",
                 "teleport" => $"{player} перенесён на «{tile}»",
-                "chance_credit" or "chance_collect" => $"{player} · {last.title} · +{Money(last.amount)}",
-                "chance_fee" or "chance_pay" => $"{player} · {last.title} · расход {Money(last.amount)}",
+                "chance_landing" => $"{player} попадает на поле «Шанс».",
+                "chance_credit" or "chance_collect" => $"{player} получает {Money(last.amount)} по карточке «{last.title}».",
+                "chance_fee" or "chance_pay" => $"{player} должен выплатить {Money(last.amount)} по карточке «{last.title}».",
                 "chance_payment" => $"{player} выплатил {Money(last.amount)} по событию",
                 "chance_move" => $"{player} · {last.title} → «{tile}»" + (last.amount > 0 ? " · за круг +" + Money(last.amount) : ""),
                 "chance_jail" => $"{player} · {last.title} → тюрьма",
@@ -358,7 +386,7 @@ namespace Perimeter
                 "jail_release" => $"{player} вышел из тюрьмы",
                 "mortgage" => $"{player} заложил «{tile}»",
                 "redeem" => $"{player} выкупил «{tile}»",
-                "improve" => $"{player} открыл филиал «{tile}» за {Money(last.amount)}",
+                "improve" => $"{player} строит филиал компании «{tile}» за {Money(last.amount)}. Аренда возрастает.",
                 "bankrupt" => $"{player} выбыл из-за долга",
                 "forfeit" => $"{player} сдался",
                 _ => ""

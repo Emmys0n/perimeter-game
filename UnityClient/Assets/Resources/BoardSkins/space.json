@@ -1,6 +1,6 @@
 {
   "name": "Космические колонии",
-  "palette": {"background":"#121225","panel":"#1D2040","raised":"#28294E","line":"#494B7D","ink":"#F4F2FF","muted":"#B8BBE6","accent":"#B9A5FF","positive":"#70E2E9","special":"#22415B","center":"#191A34","turn":"#3D305A","tokens":["#FADB81","#53E0E2","#FF9DA5","#97AEFF","#CBA7FF","#B3E296","#FF9CD8","#85E6BA","#F6AF7C","#EDDEF9"]},
+  "palette": {"background":"#121225","panel":"#1D2040","raised":"#28294E","line":"#494B7D","ink":"#F4F2FF","muted":"#B8BBE6","accent":"#B9A5FF","positive":"#70E2E9","special":"#22415B","center":"#191A34","turn":"#3D305A","tokens":["#FFD348","#358CFC","#F35952","#66C443","#9D68EC","#FF9A3A","#36DAE1","#EB52AD","#A86B45","#CFD5DF"]},
   "groups": [
     {"id":"coffee","name":"Реакторы","color":"#65E7ED"},
     {"id":"bakery","name":"Гидропоника","color":"#97E6AB"},

@@ -46,6 +46,61 @@ public sealed class MatchTableTests
     }
 
     [TestMethod]
+    public void PrisonerCanPayForReleaseWithoutRolling()
+    {
+        var match = Create();
+        Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(4, 6)));
+        var buyout = new ClassicMatch(Board, MatchOptions.Default, match.State with { TurnIndex = 0 });
+
+        Assert.AreEqual("not_your_turn", buyout.Act(1, MatchAction.JailBuyout, UnexpectedRoll));
+        Assert.IsNull(buyout.Act(0, MatchAction.JailBuyout, UnexpectedRoll));
+        Assert.AreEqual(1000, buyout.State.Players[0].Balance);
+        Assert.AreEqual(10, buyout.State.Players[0].Position);
+        Assert.IsFalse(buyout.State.Players[0].Jailed);
+        Assert.AreEqual(MatchPhase.End, buyout.State.Phase);
+        Assert.AreEqual(match.State.RollNumber, buyout.State.RollNumber);
+        CollectionAssert.AreEqual(new[] { "jail_fee", "jail_release" },
+            buyout.State.RecentEvents!.TakeLast(2).Select(item => item.Kind).ToArray());
+        Assert.AreEqual("invalid_match_action", buyout.Act(0, MatchAction.JailBuyout, UnexpectedRoll));
+    }
+
+    [TestMethod]
+    public void BuyoutWithTooLittleCashLeavesThePlayerJailed()
+    {
+        var state = Create().State;
+        state.Players[0] = state.Players[0] with { Jailed = true, Position = 10, Balance = 499 };
+        var match = new ClassicMatch(Board, MatchOptions.Default, state);
+
+        Assert.AreEqual("insufficient_funds", match.Act(0, MatchAction.JailBuyout, UnexpectedRoll));
+        Assert.AreEqual(499, match.State.Players[0].Balance);
+        Assert.IsTrue(match.State.Players[0].Jailed);
+        Assert.AreEqual(MatchPhase.Roll, match.State.Phase);
+    }
+
+    [TestMethod]
+    public void JournalKeepsTheDoubleAndTheReasonNoRentIsPaid()
+    {
+        var state = Create().State with { Properties = [new PropertyOwner(8, 1, Mortgaged: true)] };
+        var match = new ClassicMatch(Board, MatchOptions.Default, state);
+
+        Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(4, 4)));
+        var events = match.State.RecentEvents!;
+        Assert.AreEqual(new MatchEvent("dice", 0, 0, 0, Dice: new DiceRoll(4, 4), ExtraRoll: true), events[0]);
+        Assert.AreEqual(new MatchEvent("land_mortgaged", 0, 8, 0), events[^1]);
+        Assert.AreEqual(1500, match.State.Players[0].Balance);
+        Assert.AreEqual(1, match.State.RollNumber);
+    }
+
+    [TestMethod]
+    public void ADoubleThatLandsInJailDoesNotPromiseAnotherRoll()
+    {
+        var match = Create();
+        Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(5, 5)));
+        Assert.IsTrue(match.State.Players[0].Jailed);
+        Assert.IsFalse(match.State.RecentEvents![0].ExtraRoll);
+    }
+
+    [TestMethod]
     public void ChatIsSavedWithTheMatchAndKeepsTheTurn()
     {
         var room = CreateRoom();
@@ -85,6 +140,8 @@ public sealed class MatchTableTests
 
     private static ClassicMatch Create() => new(Board, MatchOptions.Default,
         ClassicMatch.Create([new(0, 0), new(1, 1)], MatchOptions.Default));
+
+    private static DiceRoll UnexpectedRoll() => throw new AssertFailedException("This action must not roll dice.");
 
     private static Room CreateRoom(TimeProvider? clock = null) => new("TESTROOM", 1, "free", "city", "park", "compact",
         MatchOptions.Default, null, null, 0, [new(1, "Host", 0, true, true), new(2, "Guest", 1, true, true)], clock);

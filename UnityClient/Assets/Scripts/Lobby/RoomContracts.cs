@@ -106,6 +106,7 @@ namespace Perimeter
         public int jackpot;
         public long startedAt;
         public long finishedAt;
+        public int rollNumber;
         public RoomTrade[] trades;
     }
 
@@ -138,6 +139,8 @@ namespace Perimeter
         public int amount;
         public string title;
         public RoomDice dice;
+        public bool extraRoll;
+        public int steps;
     }
 
     [Serializable]

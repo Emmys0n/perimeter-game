@@ -39,6 +39,8 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
                 return null;
             case MatchAction.Roll when State.Phase == MatchPhase.Roll:
                 return Roll(roll);
+            case MatchAction.JailBuyout when State.Phase == MatchPhase.Roll && Current.Jailed:
+                return BuyOutOfJail();
             case MatchAction.Buy when State.Phase == MatchPhase.Offer:
                 if (!CanBuy(board[Current.Position])) return "insufficient_funds";
                 Buy();
@@ -65,7 +67,11 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
     {
         if (WaitingForJailPayment) return "jail_payment_due";
         var dice = Current.ReleaseRoll ?? roll();
-        State = State with { LastRoll = dice, LastRollSeat = Current.Seat };
+        if (Current.ReleaseRoll == null)
+        {
+            State = State with { LastRoll = dice, LastRollSeat = Current.Seat, RollNumber = State.RollNumber + 1 };
+            AddEvent(new MatchEvent("dice", Current.Seat, Current.Position, 0, Dice: dice));
+        }
 
         if (Current.Jailed)
         {
@@ -105,18 +111,40 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
 
         if (dice.IsDouble) State = State with { Doubles = 1, RepeatRoll = true };
         Move(dice);
+        if (dice.IsDouble && State.Doubles == 1 && State.Phase != MatchPhase.Finished && State.RecentEvents is { } events)
+        {
+            var lastRoll = Array.FindLastIndex(events, entry => entry.Kind == "dice");
+            if (lastRoll >= 0) events[lastRoll] = events[lastRoll] with { ExtraRoll = true };
+        }
         return null;
     }
 
     private bool WaitingForJailPayment =>
         Current.ReleaseRoll != null && Debts.Any(debt => debt.Seat == Current.Seat && debt.IsJailFee);
 
+    private string? BuyOutOfJail()
+    {
+        if (WaitingForJailPayment) return "jail_payment_due";
+        if (Current.Balance < options.JailFee || Debts.Any(debt => debt.Seat == Current.Seat)) return "insufficient_funds";
+
+        Charge(options.JailFee, null, MatchDebtPurpose.Jail);
+        Log("jail_fee", options.JailFee);
+        Release();
+        AfterLanding();
+        return null;
+    }
+
     private void ReleaseAndMove(DiceRoll dice)
+    {
+        Release();
+        if (board[Current.Position].EffectId == "detention-release") AfterLanding();
+        else Move(dice);
+    }
+
+    private void Release()
     {
         Log("jail_release");
         UpdateCurrent(Current with { Jailed = false, JailAttempts = 0, ReleaseRoll = null });
-        if (board[Current.Position].EffectId == "detention-release") AfterLanding();
-        else Move(dice);
     }
 
     private void SendToJail(string reason, string? title = null)
@@ -136,7 +164,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         var bonus = distance / board.Count * options.LapBonus;
         UpdateCurrent(Current with { Position = position, Balance = Current.Balance + bonus });
         SettleDebts();
-        AddEvent(new MatchEvent(kind, Current.Seat, position, bonus, title, dice));
+        AddEvent(new MatchEvent(kind, Current.Seat, position, bonus, title, dice, Steps: steps));
         ResolveLanding(allowChance);
     }
 
@@ -175,6 +203,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         if (tile.EffectId == "fee") Charge(options.BoardFee, null, MatchDebtPurpose.BoardFee);
         if (tile.EffectId == "event" && allowChance && chanceCards is { Count: > 0 })
         {
+            Log("chance_landing");
             PlayChance(chanceCards[Choose(chanceCards.Count)]);
             return;
         }
@@ -186,7 +215,8 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
             return;
         }
 
-        if (ownership is { Mortgaged: false })
+        if (ownership is { Mortgaged: true }) Log("land_mortgaged");
+        else if (ownership != null)
         {
             var owner = State.Players.Single(candidate => candidate.Seat == ownership.Seat);
             if (owner.Team != Current.Team) Charge(tile.RentAtLevel(ownership.Level), owner.Seat, MatchDebtPurpose.Rent);
@@ -416,7 +446,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
 }
 
 internal enum MatchPhase { Roll, Offer, End, Finished, Roulette }
-internal enum MatchAction { Roll, Buy, End, Forfeit, Mortgage, Redeem, RoulettePlay, RoulettePass, Improve }
+internal enum MatchAction { Roll, Buy, End, Forfeit, Mortgage, Redeem, RoulettePlay, RoulettePass, Improve, JailBuyout }
 internal sealed record MatchSeat(int Seat, int Team, CosmeticSelection? Skins = null);
 internal sealed record DiceRoll(int First, int Second)
 {
@@ -425,7 +455,8 @@ internal sealed record DiceRoll(int First, int Second)
 internal sealed record MatchPlayerState(int Seat, int Team, int Position, int Balance, bool Eliminated,
     bool Jailed = false, int JailAttempts = 0, DiceRoll? ReleaseRoll = null, CosmeticSelection? Skins = null);
 internal sealed record PropertyOwner(int Position, int Seat, bool Mortgaged = false, int Level = 0);
-internal sealed record MatchEvent(string Kind, int Seat, int Position, int Amount, string? Title = null, DiceRoll? Dice = null);
+internal sealed record MatchEvent(string Kind, int Seat, int Position, int Amount, string? Title = null, DiceRoll? Dice = null,
+    bool ExtraRoll = false, int Steps = 0);
 internal enum MatchDebtPurpose { Unspecified, Rent, Jail, BoardFee, Roulette, ChanceFee, ChancePayment }
 internal sealed record MatchDebt(int Seat, int? CreditorSeat, int Position, int Amount, int DueRound,
     MatchDebtPurpose Purpose = MatchDebtPurpose.Unspecified)
@@ -435,7 +466,7 @@ internal sealed record MatchDebt(int Seat, int? CreditorSeat, int Position, int 
 internal sealed record MatchState(int Round, int TurnIndex, MatchPhase Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
     PropertyOwner[] Properties, MatchPlayerState[] Players, int[] Winners, int Doubles = 0, bool RepeatRoll = false,
     MatchDebt[]? Debts = null, MatchEvent[]? RecentEvents = null, int Jackpot = 0, MatchTrade[]? Trades = null,
-    int NextTradeId = 1, int LastRollSeat = -1, long StartedAt = 0, long FinishedAt = 0)
+    int NextTradeId = 1, int LastRollSeat = -1, long StartedAt = 0, long FinishedAt = 0, int RollNumber = 0)
 {
     public MatchState Append(MatchEvent entry)
     {

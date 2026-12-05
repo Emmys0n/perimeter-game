@@ -33,7 +33,7 @@ namespace Perimeter
             if (Illustrations.TryGetValue(id, out var sprite)) return sprite;
             var asset = Resources.Load<TextAsset>("InterfaceArt/" + id);
             if (asset == null) return null;
-            var boardIcons = id == "BoardIcons";
+            var boardIcons = id is "BoardIcons" or "BrandLogos";
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, boardIcons)
             {
                 name = id,

@@ -34,6 +34,7 @@ public sealed class ChanceEventsTests
         Assert.AreEqual(balance, match.State.Players[0].Balance);
         Assert.AreEqual(MatchPhase.End, match.State.Phase);
         Assert.AreEqual(new MatchEvent(kind, 0, 7, amount, Cards.Single(item => item.Id == card).Title), match.State.LastEvent);
+        Assert.AreEqual(new MatchEvent("chance_landing", 0, 7, 0), match.State.RecentEvents![^2]);
     }
 
     [TestMethod]

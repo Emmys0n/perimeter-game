@@ -36,6 +36,7 @@ namespace Perimeter
 
         public string CellName(BoardCell cell) => Find(cells, cell.Id)?.name ?? fallback?.CellName(cell) ?? cell.Id;
         public string CellLabel(BoardCell cell) => Find(cells, cell.Id)?.label ?? fallback?.CellLabel(cell) ?? CellName(cell);
+        public string CellBrand(BoardCell cell) => Find(cells, cell.Id)?.brand;
         public string CellDescription(BoardCell cell) => Find(cells, cell.Id)?.description ?? fallback?.CellDescription(cell) ?? "";
         public string CellImage(BoardCell cell) => Find(cells, cell.Id)?.image
             ?? Find(groups, cell.GroupId)?.image ?? Find(effects, cell.EffectId)?.image
@@ -78,6 +79,7 @@ namespace Perimeter
         public string description;
         public string color;
         public string image;
+        public string brand;
     }
 
     [Serializable]

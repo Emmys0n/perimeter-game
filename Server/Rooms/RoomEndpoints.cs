@@ -45,7 +45,9 @@ internal static class RoomEndpoints
                     "roll" => MatchAction.Roll, "buy" => MatchAction.Buy, "end" => MatchAction.End,
                     "forfeit" => MatchAction.Forfeit, "mortgage" => MatchAction.Mortgage,
                     "redeem" => MatchAction.Redeem, "roulette-play" => MatchAction.RoulettePlay,
-                    "roulette-pass" => MatchAction.RoulettePass, _ => (MatchAction?)null
+                    "roulette-pass" => MatchAction.RoulettePass, "improve" => MatchAction.Improve,
+                    "jail-buyout" => MatchAction.JailBuyout, "jail-pay" => MatchAction.JailPay,
+                    "auction-bid" => MatchAction.AuctionBid, "auction-pass" => MatchAction.AuctionPass, _ => (MatchAction?)null
                 };
                 return action.HasValue && request.ExpectedRevision is int revision
                     ? store.Apply(account, request.Code, room => room.Play(account.Id, revision, action.Value, boards,
@@ -64,6 +66,9 @@ internal static class RoomEndpoints
                     room.ResolveTrade(account.Id, revision, boards, chance.Next, id, request.TradeAction == "accept"),
                 _ => "invalid_trade"
             })));
+        rooms.MapPost("/chat", (ChatRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
+            ForAccount(context, accounts, account => store.Apply(account, request.Code,
+                room => room.SendMessage(account.Id, request.Message))));
         rooms.MapPost("/ready", (ReadyRequest request, HttpContext context, AccountService accounts, IRoomStore store) =>
             ForAccount(context, accounts, account => store.Apply(account, request.Code,
                 room => request.Ready.HasValue ? room.SetReady(account.Id, request.Ready.Value) : "invalid_ready")));
@@ -84,7 +89,7 @@ internal static class RoomEndpoints
         {
             "room_not_found" or "not_in_room" or "trade_not_found" => StatusCodes.Status404NotFound,
             "host_only" or "trade_recipient_only" => StatusCodes.Status403Forbidden,
-            "invalid_room_options" or "invalid_seat" or "invalid_ready" or "invalid_economy" or "invalid_trade" =>
+            "invalid_room_options" or "invalid_seat" or "invalid_ready" or "invalid_economy" or "invalid_trade" or "invalid_room_message" =>
                 StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status409Conflict
         };
@@ -103,4 +108,5 @@ internal static class RoomEndpoints
         TradeSideRequest? Offer, TradeSideRequest? Request);
     private sealed record TradeSideRequest(int? Cash, int[]? Properties);
     private sealed record ReadyRequest(string? Code, bool? Ready);
+    private sealed record ChatRequest(string? Code, string? Message);
 }

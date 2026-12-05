@@ -12,6 +12,7 @@ namespace Perimeter
     internal sealed class BoardSkin
     {
         public const string DefaultId = "city";
+        public const string DefaultCellImage = "placeholder";
 
         private readonly SkinData data;
         private readonly BoardSkin fallback;
@@ -36,6 +37,9 @@ namespace Perimeter
         public string CellName(BoardCell cell) => Find(cells, cell.Id)?.name ?? fallback?.CellName(cell) ?? cell.Id;
         public string CellLabel(BoardCell cell) => Find(cells, cell.Id)?.label ?? fallback?.CellLabel(cell) ?? CellName(cell);
         public string CellDescription(BoardCell cell) => Find(cells, cell.Id)?.description ?? fallback?.CellDescription(cell) ?? "";
+        public string CellImage(BoardCell cell) => Find(cells, cell.Id)?.image
+            ?? Find(groups, cell.GroupId)?.image ?? Find(effects, cell.EffectId)?.image
+            ?? fallback?.CellImage(cell) ?? DefaultCellImage;
         public string GroupName(string id) => Find(groups, id)?.name ?? fallback?.GroupName(id) ?? id;
         public string GroupColor(string id) => Find(groups, id)?.color ?? fallback?.GroupColor(id) ?? Palette.accent;
         public string EffectName(string id) => Find(effects, id)?.name ?? fallback?.EffectName(id) ?? id;
@@ -73,6 +77,7 @@ namespace Perimeter
         public string label;
         public string description;
         public string color;
+        public string image;
     }
 
     [Serializable]

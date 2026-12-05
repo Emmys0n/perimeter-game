@@ -4,26 +4,21 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static Perimeter.PrototypeUi;
+using static Perimeter.InterfaceTheme;
 
 namespace Perimeter
 {
     public sealed class LobbyScreen : MonoBehaviour
     {
         private const float HeartbeatInterval = 2;
-        private const float RowHeight = 48;
-        private static readonly Color Background = Hex("#101519");
-        private static readonly Color Panel = Hex("#181F23");
-        private static readonly Color Raised = Hex("#202A2E");
-        private static readonly Color Line = Hex("#303B40");
-        private static readonly Color Ink = Hex("#F3EFE4");
-        private static readonly Color Muted = Hex("#A8B4B5");
-        private static readonly Color Amber = Hex("#F3CB78");
-        private static readonly Color Mint = Hex("#92D9BF");
-        private static readonly Color Coral = Hex("#F4AC99");
+        private const float RowHeight = 54;
+        private Sprite nightDistrict;
 
         private LobbyController controller;
         private RoomController rooms;
         private RoomScreen roomScreen;
+        private CosmeticProfileScreen profileScreen;
+        private RectTransform directory;
         private PrototypeUi ui;
         private RectTransform canvas;
         private RectTransform pageRoot;
@@ -40,6 +35,7 @@ namespace Perimeter
         private Text submitText;
         private Text logoutText;
         private Text passwordHint;
+        private Text authHeading;
         private Text message;
         private Text count;
         private ScrollRect scroll;
@@ -47,20 +43,22 @@ namespace Perimeter
         private OnlineUserData[] renderedPlayers;
         private float nextHeartbeat;
         private bool heartbeatRunning;
-        private bool joinOpen;
+        private string joinDraft = "";
         private InputField roomCode;
         private Button createRoom;
-        private Button showJoin;
         private Button joinRoom;
         private Text roomError;
 
-        internal void Initialize(LobbyController lobby, RoomController roomController, IBoardCatalog boards, IBoardSkinCatalog skins)
+        internal void Initialize(LobbyController lobby, RoomController roomController, IBoardCatalog boards, IBoardSkinCatalog skins,
+            IPlayerCosmeticsApi cosmeticsApi, IMatchCosmeticCatalog cosmetics)
         {
             Application.runInBackground = true;
             controller = lobby;
             rooms = roomController;
             ui = new PrototypeUi();
-            roomScreen = new RoomScreen(ui, rooms, boards, skins, command => StartCoroutine(rooms.Execute(command)));
+            nightDistrict = Illustration("NightDistrict");
+            roomScreen = new RoomScreen(ui, rooms, boards, skins, cosmetics, command => StartCoroutine(rooms.Execute(command)));
+            profileScreen = new CosmeticProfileScreen(ui, cosmeticsApi, cosmetics, boards, skins, routine => StartCoroutine(routine), Render);
 
             var camera = new GameObject("Lobby Camera", typeof(Camera)).GetComponent<Camera>();
             camera.transform.SetParent(transform, false);
@@ -96,6 +94,7 @@ namespace Perimeter
 
         private void LobbyChanged()
         {
+            if (controller.Page != LobbyPage.Online) joinDraft = "";
             rooms.SetSession(controller.Login);
             Render();
         }
@@ -113,10 +112,16 @@ namespace Perimeter
         private System.Collections.IEnumerator PollOnline()
         {
             heartbeatRunning = true;
-            yield return controller.RefreshOnline();
-            yield return rooms.Refresh();
-            nextHeartbeat = Time.unscaledTime + HeartbeatInterval;
-            heartbeatRunning = false;
+            try
+            {
+                yield return controller.RefreshOnline();
+                yield return rooms.Refresh();
+            }
+            finally
+            {
+                nextHeartbeat = Time.unscaledTime + HeartbeatInterval;
+                heartbeatRunning = false;
+            }
         }
 
         private void Render()
@@ -157,61 +162,76 @@ namespace Perimeter
             else
                 roomScreen.Hide();
 
+            if (profileScreen.Visible && (showRoom || renderedPage != LobbyPage.Online)) profileScreen.Close();
             if (renderedPage == LobbyPage.Guest) UpdateForm();
-            if (renderedPage == LobbyPage.Online) UpdateDirectory();
+            if (renderedPage == LobbyPage.Online)
+            {
+                directory.gameObject.SetActive(!profileScreen.Visible);
+                if (profileScreen.Visible) profileScreen.Render(pageRoot, size);
+                UpdateDirectory();
+            }
         }
 
         private void DrawHeader()
         {
-            var header = ui.Panel(pageRoot, "Header", 0, 0, size.x, 68, Panel);
-            ui.Panel(header, "Divider", 0, 67, size.x, 1, Line);
-            var mark = ui.Panel(header, "Logo", 26, 17, 34, 34, Amber);
-            ui.Panel(mark, "Inset", 6, 6, 22, 22, Panel);
-            ui.Panel(mark, "Center", 13, 13, 8, 8, Amber);
-            ui.Label(header, "ПЕРИМЕТР", 72, 15, 210, 24, 22, Ink, FontStyle.Bold);
-            ui.Label(header, "Экономическая настольная игра", 73, 40, 250, 15, 12, Muted);
+            var header = ui.Panel(pageRoot, "Шапка лобби", 0, 0, size.x, 72, Recess);
+            ui.Panel(header, "Разделитель", 0, 71, size.x, 1, Line);
+            Brand(ui, header, 32, 18);
             if (renderedPage != LobbyPage.Online) return;
 
-            ui.Label(header, controller.Login, size.x - 410, 16, 270, 36, 16, Ink, FontStyle.Bold, TextAnchor.MiddleRight);
-            var exit = ui.Panel(header, "Выйти", size.x - 124, 16, 98, 36, Raised);
-            logoutText = ui.Label(exit, "Выйти", 0, 0, 98, 36, 14, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            var login = ui.Label(header, controller.Login, size.x - 548, 17, 258, 38, 16, Ink, FontStyle.Bold, TextAnchor.MiddleRight);
+            Restrict(login);
+            var account = ui.Surface(header, "Кабинет", size.x - 274, 17, 128, 38, Raised);
+            ui.Label(account, "Кабинет", 0, 0, 128, 38, 15, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            ui.Button(account, () => profileScreen.Open(controller.Login));
+            var exit = ui.Surface(header, "Выйти", size.x - 134, 17, 102, 38, Raised);
+            logoutText = ui.Label(exit, "Выйти", 0, 0, 102, 38, 15, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             logout = ui.Button(exit, () => StartCoroutine(controller.Logout()));
         }
 
         private void DrawAuthCard(string previousLogin, string previousPassword)
         {
-            const float cardWidth = 432;
-            const float cardHeight = 416;
-            var card = ui.Panel(pageRoot, "Account form", (size.x - cardWidth) / 2, (size.y - cardHeight) / 2 + 20,
-                cardWidth, cardHeight, Panel);
-            ui.Panel(card, "Accent", 0, 0, cardWidth, 3, Amber);
-            ui.Label(card, "Аккаунт", 24, 18, 384, 44, 31, Ink, FontStyle.Bold);
+            const float cardWidth = 414;
+            const float cardHeight = 450;
+            const float artX = 32;
+            const float artY = 96;
+            var artHeight = size.y - artY - 30;
+            var artWidth = size.x - cardWidth - 96;
+            var art = ui.Surface(pageRoot, "Городской квартал", artX, artY, artWidth, artHeight, Line);
+            Cover(ui, art, nightDistrict, 2, 2, artWidth - 4, artHeight - 4, Color.white, .27f);
 
-            loginTab = DrawModeTab(card, AccountMode.Login, "Вход", 24, out loginTabText);
-            registerTab = DrawModeTab(card, AccountMode.Register, "Регистрация", 220, out registerTabText);
-            ui.Label(card, "Логин", 24, 128, 220, 24, 15, Ink, FontStyle.Bold);
-            ui.Label(card, "Пароль", 24, 215, 220, 24, 15, Ink, FontStyle.Bold);
-            passwordHint = ui.Label(card, "", 218, 215, 190, 24, 13, Muted, FontStyle.Normal, TextAnchor.MiddleRight);
-            loginInput = DrawInput(card, "Логин", 156, false, previousLogin);
-            passwordInput = DrawInput(card, "Пароль", 243, true, previousPassword);
+            var card = ui.Surface(pageRoot, "Форма входа", artX + artWidth + 32,
+                artY + (artHeight - cardHeight) / 2, cardWidth, cardHeight, Panel);
+            authHeading = ui.Label(card, "", 28, 20, 358, 56, 37, Ink, FontStyle.Bold);
+            loginTab = DrawModeTab(card, AccountMode.Login, "Вход", 28, out loginTabText);
+            registerTab = DrawModeTab(card, AccountMode.Register, "Регистрация", 210, out registerTabText);
+            ui.Label(card, "Логин", 28, 137, 218, 25, 15, Muted, FontStyle.Bold);
+            ui.Label(card, "Пароль", 28, 227, 218, 25, 15, Muted, FontStyle.Bold);
+            passwordHint = ui.Label(card, "", 192, 227, 194, 25, 13, Muted, FontStyle.Normal, TextAnchor.MiddleRight);
+            loginInput = DrawInput(card, "Логин", 166, false, previousLogin);
+            passwordInput = DrawInput(card, "Пароль", 256, true, previousPassword);
             loginInput.onEndEdit.AddListener(SubmitOnEnter);
             passwordInput.onEndEdit.AddListener(SubmitOnEnter);
-            message = ui.Label(card, "", 24, 299, 384, 28, 14, Coral);
+            message = ui.Label(card, "", 28, 310, 358, 36, 14, Coral);
 
-            var action = ui.Panel(card, "Submit", 24, 341, 384, 48, Amber);
-            submitText = ui.Label(action, "", 0, 0, 384, 48, 17, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
+            var action = ui.Surface(card, "Подтвердить", 28, 361, 358, 54, Amber);
+            submitText = ui.Label(action, "", 0, 0, 358, 54, 18, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
             submit = ui.Button(action, Submit);
         }
 
         private Button DrawModeTab(RectTransform card, AccountMode mode, string title, float x, out Text label)
         {
-            var tab = ui.Panel(card, title, x, 77, 188, 38, Raised);
-            label = ui.Label(tab, title, 0, 0, 188, 38, 15, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            var tab = ui.Surface(card, title, x, 83, 176, 40, Raised);
+            label = ui.Label(tab, title, 0, 0, 176, 40, 15, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             return ui.Button(tab, () => controller.SelectMode(mode));
         }
 
         private InputField DrawInput(RectTransform card, string name, float y, bool password, string initial)
-            => ui.Field(card, name, 24, y, 384, 46, Raised, Ink, password ? 128 : 24, password, initial);
+        {
+            var field = ui.Field(card, name, 28, y, 358, 48, Recess, Ink, password ? 128 : 24, password, initial);
+            StyleSurface(field.GetComponent<Image>());
+            return field;
+        }
 
         private void SubmitOnEnter(string value)
         {
@@ -223,6 +243,7 @@ namespace Perimeter
         private void UpdateForm()
         {
             var registration = controller.Mode == AccountMode.Register;
+            authHeading.text = registration ? "Создать аккаунт" : "Войти в игру";
             loginTab.GetComponent<Image>().color = registration ? Raised : Amber;
             registerTab.GetComponent<Image>().color = registration ? Amber : Raised;
             loginTabText.color = registration ? Ink : Background;
@@ -238,22 +259,28 @@ namespace Perimeter
 
         private void DrawDirectory()
         {
-            const float panelWidth = 866;
-            var height = Mathf.Min(556, size.y - 138);
-            var panel = ui.Panel(pageRoot, "Online directory", (size.x - panelWidth) / 2, 106, panelWidth, height, Panel);
-            ui.Label(panel, "Игроки онлайн", 24, 16, 530, 46, 31, Ink, FontStyle.Bold);
-            count = ui.Label(panel, "", 629, 22, 212, 32, 17, Mint, FontStyle.Bold, TextAnchor.MiddleRight);
-            DrawRoomActions(panel);
-            message = ui.Label(panel, "", 24, 140, panelWidth - 48, 24, 14, Muted);
-            var headings = ui.Panel(panel, "Columns", 24, 172, panelWidth - 48, 38, Raised);
-            ui.Label(headings, "Логин", 14, 0, 400, 38, 14, Muted, FontStyle.Bold);
-            ui.Label(headings, "Статус", 550, 0, 235, 38, 14, Muted, FontStyle.Bold);
+            const float margin = 32;
+            const float top = 96;
+            const float gap = 24;
+            var width = size.x - 2 * margin;
+            var height = size.y - top - 30;
+            var playWidth = Mathf.Clamp(width * .39f, 390, 500);
+            var listWidth = width - playWidth - gap;
+            directory = ui.Box(pageRoot, "Лобби", margin, top, width, height);
+            DrawRoomActions(directory, playWidth, height);
 
-            var listHeight = height - 232;
-            var viewport = ui.Panel(panel, "Online players", 24, 210, panelWidth - 48, listHeight, Panel);
+            var panel = ui.Surface(directory, "Игроки онлайн", playWidth + gap, 0, listWidth, height, Panel);
+            ui.Label(panel, "Игроки онлайн", 24, 19, listWidth - 180, 44, 31, Ink, FontStyle.Bold);
+            var online = ui.Surface(panel, "Счётчик онлайна", listWidth - 143, 23, 119, 34, Raised);
+            count = ui.Label(online, "", 0, 0, 119, 34, 15, Mint, FontStyle.Bold, TextAnchor.MiddleCenter);
+            message = ui.Label(panel, "", 24, 64, listWidth - 48, 28, 14, Muted);
+            ui.Panel(panel, "Разделитель", 24, 93, listWidth - 48, 1, Line);
+
+            var listHeight = height - 130;
+            var viewport = ui.Panel(panel, "Список игроков", 24, 105, listWidth - 48, listHeight, Panel);
             viewport.GetComponent<Image>().raycastTarget = true;
             viewport.gameObject.AddComponent<RectMask2D>();
-            rows = ui.Box(viewport, "Players", 0, 0, panelWidth - 48, listHeight);
+            rows = ui.Box(viewport, "Players", 0, 0, listWidth - 48, listHeight);
             scroll = viewport.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport;
             scroll.content = rows;
@@ -263,43 +290,54 @@ namespace Perimeter
             renderedPlayers = null;
         }
 
-        private void DrawRoomActions(RectTransform panel)
+        private void DrawRoomActions(RectTransform parent, float width, float height)
         {
-            var create = ui.Panel(panel, "Создать комнату", 24, 76, 172, 42, Amber);
-            ui.Label(create, "Создать комнату", 0, 0, 172, 42, 15, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
+            const float inset = 22;
+            const float controlsHeight = 218;
+            var panel = ui.Surface(parent, "Комнаты", 0, 0, width, height, Panel);
+            var artHeight = height - controlsHeight;
+            Cover(ui, panel, nightDistrict, 2, 2, width - 4, artHeight, Color.white, .12f);
+            ui.Label(panel, "Комнаты", inset, artHeight + 15, width - 2 * inset, 40, 29, Ink, FontStyle.Bold);
+
+            var actionWidth = width - 2 * inset;
+            var create = ui.Surface(panel, "Создать комнату", inset, artHeight + 62, actionWidth, 48, Amber);
+            ui.Label(create, "Создать комнату", 0, 0, actionWidth, 48, 17, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
             createRoom = ui.Button(create, () => StartCoroutine(rooms.Execute(new RoomCommand(RoomAction.Create))));
 
-            var join = ui.Panel(panel, "Войти по коду", 204, 76, 151, 42, Raised);
-            ui.Label(join, "Войти по коду", 0, 0, 151, 42, 15, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
-            showJoin = ui.Button(join, () =>
+            const float joinWidth = 102;
+            const float joinGap = 8;
+            var codeWidth = actionWidth - joinWidth - joinGap;
+            roomCode = ui.Field(panel, "Код комнаты", inset, artHeight + 123, codeWidth, 43, Recess, Ink, 8,
+                initial: joinDraft, placeholder: "Код комнаты");
+            StyleSurface(roomCode.GetComponent<Image>());
+            roomCode.onValueChanged.AddListener(value =>
             {
-                joinOpen = !joinOpen;
-                rooms.ClearError();
+                joinDraft = value;
                 UpdateRoomActions();
-                if (joinOpen) roomCode.ActivateInputField();
             });
-
-            roomCode = ui.Field(panel, "Код комнаты", 369, 76, 182, 42, Raised, Ink, 8, placeholder: "Код комнаты");
             roomCode.onEndEdit.AddListener(_ =>
             {
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) JoinRoom();
             });
-            var submitCode = ui.Panel(panel, "Войти в комнату", 559, 76, 96, 42, Amber);
-            ui.Label(submitCode, "Войти", 0, 0, 96, 42, 15, Background, FontStyle.Bold, TextAnchor.MiddleCenter);
+            var submitCode = ui.Surface(panel, "Войти в комнату", width - inset - joinWidth, artHeight + 123,
+                joinWidth, 43, Raised);
+            ui.Label(submitCode, "Войти", 0, 0, joinWidth, 43, 15, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             joinRoom = ui.Button(submitCode, JoinRoom);
-            roomError = ui.Label(panel, "", 24, 118, 818, 22, 14, Coral);
+            roomError = ui.Label(panel, "", inset, artHeight + 171, actionWidth, 37, 14, Coral);
+            Restrict(roomError);
         }
 
-        private void JoinRoom() => StartCoroutine(rooms.Execute(new RoomCommand(RoomAction.Join, roomCode.text)));
+        private void JoinRoom()
+        {
+            if (joinRoom.interactable)
+                StartCoroutine(rooms.Execute(new RoomCommand(RoomAction.Join, roomCode.text)));
+        }
 
         private void UpdateRoomActions()
         {
             var enabled = rooms.Loaded && !rooms.Busy && !controller.Busy;
-            createRoom.interactable = showJoin.interactable = joinRoom.interactable = roomCode.interactable = enabled;
-            roomCode.gameObject.SetActive(joinOpen);
-            joinRoom.gameObject.SetActive(joinOpen);
-            roomError.rectTransform.anchoredPosition = new Vector2(joinOpen ? 369 : 24, -118);
-            roomError.rectTransform.sizeDelta = new Vector2(joinOpen ? 473 : 818, 22);
+            createRoom.interactable = roomCode.interactable = enabled;
+            joinRoom.interactable = enabled && roomCode.text.Trim().Length == 8;
             roomError.text = rooms.Busy ? "Подключаемся к комнате…"
                 : rooms.Disconnected ? RoomScreen.Message("connection") : RoomScreen.Message(rooms.Error);
             roomError.color = rooms.Busy ? Muted : Coral;
@@ -337,17 +375,22 @@ namespace Perimeter
             for (var index = 0; index < players.Length; index++)
             {
                 var player = players[index];
-                var row = ui.Panel(rows, player.login, 0, index * RowHeight, listWidth, RowHeight, index % 2 == 0 ? Panel : Raised);
-                ui.Panel(row, "Divider", 0, RowHeight - 1, listWidth, 1, Line);
-                ui.Label(row, player.login, 14, 0, 490, RowHeight, 16, Ink, FontStyle.Bold);
-                ui.Panel(row, "Online", 550, 20, 8, 8, Mint);
-                ui.Label(row, Activity(player.status), 567, 0, 218, RowHeight, 15, Muted);
+                var own = player.login == controller.Login;
+                var row = ui.Surface(rows, player.login, 0, index * RowHeight, listWidth, RowHeight - 6,
+                    own ? Raised : Recess);
+                var avatar = ui.Surface(row, "Игрок", 9, 7, 34, 34, own ? Amber : Line);
+                ui.Label(avatar, player.login.Substring(0, 1).ToUpperInvariant(), 0, 0, 34, 34, 17,
+                    own ? Background : Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+                Restrict(ui.Label(row, player.login, 55, 0, listWidth - 218, 48, 16, Ink, FontStyle.Bold));
+                var status = ui.Surface(row, "Статус", listWidth - 152, 10, 142, 28, Panel);
+                ui.Surface(status, "В сети", 8, 10, 8, 8, player.status == "game" ? Amber : Mint);
+                ui.Label(status, Activity(player.status), 23, 0, 114, 28, 13, Muted);
             }
         }
 
         private static string Activity(string status) => status switch
         {
-            "lobby" => "На главном экране",
+            "lobby" => "В лобби",
             "room" => "В комнате",
             "game" => "В партии",
             _ => "Онлайн"

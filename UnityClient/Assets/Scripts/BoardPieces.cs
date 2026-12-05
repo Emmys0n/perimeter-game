@@ -1,0 +1,109 @@
+using UnityEngine;
+using UnityEngine.UI;
+using static Perimeter.PrototypeUi;
+
+namespace Perimeter
+{
+    internal sealed class BoardJailHalf : MonoBehaviour, ICanvasRaycastFilter
+    {
+        public bool Rest { get; set; }
+
+        public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera)
+        {
+            var area = (RectTransform)transform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(area, screenPoint, eventCamera, out var point))
+                return false;
+
+            var rect = area.rect;
+            var right = (point.x - rect.xMin) / rect.width;
+            var above = (point.y - rect.yMin) / rect.height;
+            return Rest == (right + above >= 1);
+        }
+    }
+
+    internal sealed class BoardPawn : MaskableGraphic
+    {
+        protected override void OnPopulateMesh(VertexHelper vertices)
+        {
+            vertices.Clear();
+            var rect = GetPixelAdjustedRect();
+            var radius = Mathf.Min(rect.width, rect.height) / 2;
+            BoardMesh.Disc(vertices, rect.center, radius, Color.black);
+            BoardMesh.Disc(vertices, rect.center, radius * .77f, color);
+        }
+    }
+
+    internal sealed class BoardJail : MaskableGraphic
+    {
+        private static readonly Color Jail = Hex("#CFDAEB");
+        private static readonly Color Rest = Hex("#FFE8CF");
+        private static readonly Color Divider = Hex("#8494AA");
+        private static readonly Color Steel = Hex("#25374F");
+        private static readonly Color Pastry = Hex("#A85427");
+        private static readonly Color Glaze = Hex("#EB7C67");
+        private static readonly Color Sprinkles = Hex("#FFEDAD");
+
+        protected override void OnPopulateMesh(VertexHelper vertices)
+        {
+            vertices.Clear();
+            var rect = GetPixelAdjustedRect();
+            var topLeft = new Vector2(rect.xMin, rect.yMax);
+            var bottomRight = new Vector2(rect.xMax, rect.yMin);
+            var seam = new Vector2(rect.height, rect.width).normalized * .6f;
+            BoardMesh.Triangle(vertices, topLeft, new Vector2(rect.xMin, rect.yMin), bottomRight, Jail);
+            BoardMesh.Triangle(vertices, topLeft, bottomRight, new Vector2(rect.xMax, rect.yMax), Rest);
+            BoardMesh.Triangle(vertices, topLeft - seam, bottomRight - seam, topLeft + seam, Divider);
+            BoardMesh.Triangle(vertices, topLeft + seam, bottomRight - seam, bottomRight + seam, Divider);
+
+            var iconSize = Mathf.Min(rect.width, rect.height) * .25f;
+            var left = rect.xMin + rect.width * .45f - iconSize / 2;
+            var bottom = rect.yMin + rect.height * .29f - iconSize / 2;
+            var bar = iconSize * .12f;
+            BoardMesh.Box(vertices, left, bottom, iconSize, bar, Steel);
+            BoardMesh.Box(vertices, left, bottom + iconSize - bar, iconSize, bar, Steel);
+            for (var index = 0; index < 4; index++)
+                BoardMesh.Box(vertices, left + index * (iconSize - bar) / 3, bottom, bar, iconSize, Steel);
+
+            var donut = new Vector2(rect.xMin + rect.width * .55f, rect.yMin + rect.height * .79f);
+            BoardMesh.Disc(vertices, donut, iconSize / 2, Pastry);
+            BoardMesh.Disc(vertices, donut, iconSize * .41f, Glaze);
+            BoardMesh.Disc(vertices, donut, iconSize * .15f, Rest);
+            BoardMesh.Disc(vertices, donut + iconSize * new Vector2(-.28f, .09f), iconSize * .055f, Sprinkles);
+            BoardMesh.Disc(vertices, donut + iconSize * new Vector2(.2f, .21f), iconSize * .055f, Sprinkles);
+            BoardMesh.Disc(vertices, donut + iconSize * new Vector2(.2f, -.21f), iconSize * .055f, Sprinkles);
+        }
+    }
+
+    internal static class BoardMesh
+    {
+        public static void Disc(VertexHelper vertices, Vector2 center, float radius, Color color)
+        {
+            const int segments = 32;
+            var first = vertices.currentVertCount;
+            vertices.AddVert(center, color, Vector2.zero);
+            for (var index = 0; index < segments; index++)
+            {
+                var angle = index * (2 * Mathf.PI / segments);
+                vertices.AddVert(center + radius * new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)), color, Vector2.zero);
+                vertices.AddTriangle(first, first + 1 + index, first + 1 + (index + 1) % segments);
+            }
+        }
+
+        public static void Triangle(VertexHelper vertices, Vector2 a, Vector2 b, Vector2 c, Color color)
+        {
+            var first = vertices.currentVertCount;
+            vertices.AddVert(a, color, Vector2.zero);
+            vertices.AddVert(b, color, Vector2.zero);
+            vertices.AddVert(c, color, Vector2.zero);
+            vertices.AddTriangle(first, first + 1, first + 2);
+        }
+
+        public static void Box(VertexHelper vertices, float x, float y, float width, float height, Color color)
+        {
+            var bottomLeft = new Vector2(x, y);
+            var topRight = new Vector2(x + width, y + height);
+            Triangle(vertices, bottomLeft, new Vector2(x + width, y), topRight, color);
+            Triangle(vertices, bottomLeft, topRight, new Vector2(x, y + height), color);
+        }
+    }
+}

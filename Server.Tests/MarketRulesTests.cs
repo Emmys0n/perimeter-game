@@ -74,18 +74,22 @@ public sealed class MarketRulesTests
     }
 
     [TestMethod]
-    public void PaymentWithInsufficientCashCreatesDebtAfterTheClickAndCanBeSettled()
+    public void JailPaymentRequiresTheFullAmountAndCanBeUnlockedByMortgaging()
     {
         var match = Prisoner(300, [new PropertyOwner(1, 0)]);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
         Assert.AreEqual(300, match.State.Players[0].Balance);
         Assert.IsNull(match.State.Debts);
 
-        Assert.IsNull(match.Act(0, MatchAction.JailPay, UnexpectedRoll));
-        Assert.AreEqual(0, match.State.Players[0].Balance);
-        Assert.AreEqual(200, match.State.Debts!.Single().Amount);
+        Assert.AreEqual("insufficient_funds", match.Act(0, MatchAction.JailPay, UnexpectedRoll));
+        Assert.AreEqual(300, match.State.Players[0].Balance);
+        Assert.AreEqual(MatchPhase.JailPayment, match.State.Phase);
+        Assert.IsNull(match.State.Debts);
         Assert.IsTrue(match.State.Players[0].Jailed);
         Assert.IsNull(match.Act(0, MatchAction.Mortgage, UnexpectedRoll, 1));
+        Assert.AreEqual(600, match.State.Players[0].Balance);
+        Assert.IsTrue(match.State.Players[0].Jailed);
+        Assert.IsNull(match.Act(0, MatchAction.JailPay, UnexpectedRoll));
         Assert.AreEqual(100, match.State.Players[0].Balance);
         Assert.IsFalse(match.State.Players[0].Jailed);
         Assert.IsTrue(match.State.AfterJailMove);
@@ -144,11 +148,11 @@ public sealed class MarketRulesTests
         var cars = new[] { 5, 15, 25, 35 }.Take(count).Select(position => new PropertyOwner(position, 1)).ToArray();
         var match = At(2, cars);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
-        Assert.AreEqual(MatchPhase.RentPayment, match.State.Phase);
-        Assert.AreEqual(new MatchRentPayment(1, rent), match.State.PendingRent);
+        Assert.AreEqual(MatchPhase.Payment, match.State.Phase);
+        Assert.AreEqual(new MatchPaymentCharge(rent, 1), match.State.PaymentDue!.Charges.Single());
         Assert.AreEqual(16000, match.State.Players[0].Balance);
         Assert.AreEqual(16000, match.State.Players[1].Balance);
-        Assert.IsNull(match.Act(0, MatchAction.RentPay, UnexpectedRoll));
+        Assert.IsNull(match.Act(0, MatchAction.Pay, UnexpectedRoll));
         Assert.AreEqual(16000 - rent, match.State.Players[0].Balance);
         Assert.AreEqual(16000 + rent, match.State.Players[1].Balance);
     }
@@ -161,44 +165,54 @@ public sealed class MarketRulesTests
         var games = new[] { 12, 28 }.Take(count).Select(position => new PropertyOwner(position, 1)).ToArray();
         var match = At(9, games);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
-        Assert.AreEqual(rent, match.State.PendingRent!.Amount);
+        Assert.AreEqual(rent, match.State.PaymentDue!.Amount);
         Assert.AreEqual(16000, match.State.Players[0].Balance);
         Assert.AreEqual(new RentQuote(150 * count, true), RentQuote.For(Board, games[0], games));
     }
 
     [TestMethod]
-    public void RentPromptSurvivesReloadAndPaymentKeepsTheEarnedDouble()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void RentPromptSurvivesReloadAndPaymentKeepsTheEarnedDouble(bool legacySave)
     {
         var match = At(1, [new PropertyOwner(3, 1)]);
         Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(1, 1)));
-        var resumed = Create(JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(match.State))!);
         var rent = Board[3].Rent;
-        Assert.AreEqual(new MatchRentPayment(1, rent), resumed.State.PendingRent);
+        var saved = legacySave ? match.State with { PendingPayment = null, PendingRent = new MatchRentPayment(1, rent) } : match.State;
+        var resumed = Create(JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(saved))!);
+        Assert.AreEqual(new MatchPaymentCharge(rent, 1), resumed.State.PaymentDue!.Charges.Single());
         Assert.AreEqual("invalid_match_action", resumed.Act(0, MatchAction.End, UnexpectedRoll));
         Assert.AreEqual("invalid_match_action", resumed.Act(0, MatchAction.Roll, UnexpectedRoll));
-        Assert.AreEqual("not_your_turn", resumed.Act(1, MatchAction.RentPay, UnexpectedRoll));
-        Assert.IsNull(resumed.Act(0, MatchAction.RentPay, UnexpectedRoll));
+        Assert.AreEqual("not_your_turn", resumed.Act(1, MatchAction.Pay, UnexpectedRoll));
+        Assert.IsNull(resumed.Act(0, MatchAction.Pay, UnexpectedRoll));
         Assert.AreEqual(MatchPhase.Roll, resumed.State.Phase);
-        Assert.IsNull(resumed.State.PendingRent);
-        Assert.AreEqual("invalid_match_action", resumed.Act(0, MatchAction.RentPay, UnexpectedRoll));
+        Assert.IsNull(resumed.State.PaymentDue);
+        Assert.AreEqual("invalid_match_action", resumed.Act(0, MatchAction.Pay, UnexpectedRoll));
         Assert.AreEqual(16000 - rent, resumed.State.Players[0].Balance);
     }
 
     [TestMethod]
-    public void InsufficientFundsBecomeRentDebtOnlyOnConfirmation()
+    public void InsufficientFundsBlockFullRentUntilThePlayerMortgagesAnAsset()
     {
         var state = Initial();
         state.Players[0] = state.Players[0] with { Balance = 100, Position = 2 };
-        var match = Create(state with { Properties = [new PropertyOwner(5, 1)] });
+        var match = Create(state with { Properties = [new PropertyOwner(5, 1), new PropertyOwner(1, 0)] });
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
         Assert.IsNull(match.State.Debts);
         Assert.AreEqual(100, match.State.Players[0].Balance);
-        Assert.IsNull(match.Act(0, MatchAction.RentPay, UnexpectedRoll));
+        Assert.AreEqual("insufficient_funds", match.Act(0, MatchAction.Pay, UnexpectedRoll));
+        Assert.AreEqual(MatchPhase.Payment, match.State.Phase);
+        Assert.AreEqual(100, match.State.Players[0].Balance);
+        Assert.AreEqual(16000, match.State.Players[1].Balance);
+        Assert.IsNull(match.State.Debts);
+        Assert.IsNull(match.Act(0, MatchAction.Mortgage, UnexpectedRoll, 1));
+        Assert.AreEqual(400, match.State.Players[0].Balance);
+        Assert.AreEqual(MatchPhase.Payment, match.State.Phase);
+        Assert.IsNull(match.Act(0, MatchAction.Pay, UnexpectedRoll));
         Assert.AreEqual(MatchPhase.End, match.State.Phase);
-        Assert.AreEqual(0, match.State.Players[0].Balance);
-        Assert.AreEqual(16100, match.State.Players[1].Balance);
-        Assert.AreEqual(new MatchDebt(0, 1, 5, 150, 1 + Options.DebtGraceRounds, MatchDebtPurpose.Rent),
-            match.State.Debts!.Single());
+        Assert.AreEqual(150, match.State.Players[0].Balance);
+        Assert.AreEqual(16250, match.State.Players[1].Balance);
+        Assert.IsNull(match.State.PaymentDue);
     }
 
     [TestMethod]
@@ -208,7 +222,7 @@ public sealed class MarketRulesTests
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
         Assert.IsNull(match.Act(1, MatchAction.Forfeit, UnexpectedRoll));
         Assert.AreEqual(MatchPhase.End, match.State.Phase);
-        Assert.IsNull(match.State.PendingRent);
+        Assert.IsNull(match.State.PaymentDue);
         Assert.AreEqual(16000, match.State.Players[0].Balance);
     }
 
@@ -218,19 +232,57 @@ public sealed class MarketRulesTests
         var match = At(9, [new PropertyOwner(12, 1, true), new PropertyOwner(28, 1)]);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
         Assert.AreEqual(16000, match.State.Players[0].Balance);
-        Assert.IsNull(match.State.PendingRent);
+        Assert.IsNull(match.State.PaymentDue);
         Assert.AreEqual("land_mortgaged", match.State.LastEvent!.Kind);
     }
 
     [TestMethod]
     [DataRow(1, 2000)]
     [DataRow(33, 1000)]
-    public void FeeTilesChargeTheirOwnConfiguredAmounts(int start, int fee)
+    public void FeeTilesOnlyChargeTheirConfiguredAmountsWhenConfirmed(int start, int fee)
     {
-        var match = At(start, []);
+        var match = At(start, [], corner: "jackpot");
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.AreEqual(MatchPhase.Payment, match.State.Phase);
+        Assert.AreEqual(fee, match.State.PaymentDue!.Amount);
+        Assert.AreEqual(16000, match.State.Players[0].Balance);
+        Assert.AreEqual(0, match.State.Jackpot);
+        Assert.IsNull(match.Act(0, MatchAction.Pay, UnexpectedRoll));
         Assert.AreEqual(16000 - fee, match.State.Players[0].Balance);
+        Assert.AreEqual(fee, match.State.Jackpot);
         Assert.AreEqual("board_fee", match.State.LastEvent!.Kind);
+    }
+
+    [TestMethod]
+    [DataRow("fee", 400, 16000)]
+    [DataRow("pay", 800, 16400)]
+    public void ChanceChargesWaitForAConfirmation(string effect, int total, int recipientBalance)
+    {
+        var match = At(4, [], chances: [new ChanceCard("cost", "Событие", effect, 400)]);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.AreEqual(MatchPhase.Payment, match.State.Phase);
+        Assert.AreEqual(total, match.State.PaymentDue!.Amount);
+        Assert.IsTrue(match.State.Players.All(player => player.Balance == 16000));
+        Assert.IsNull(match.Act(0, MatchAction.Pay, UnexpectedRoll));
+        Assert.AreEqual(16000 - total, match.State.Players[0].Balance);
+        Assert.AreEqual(recipientBalance, match.State.Players[1].Balance);
+        Assert.AreEqual(recipientBalance, match.State.Players[2].Balance);
+        Assert.IsNull(match.State.PaymentDue);
+    }
+
+    [TestMethod]
+    public void RouletteLossIsChargedAfterConfirmationWithoutRerolling()
+    {
+        var match = At(17, [], corner: "roulette", outcome: 1);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.IsNull(match.Act(0, MatchAction.RoulettePlay, UnexpectedRoll));
+        Assert.AreEqual(MatchPhase.Payment, match.State.Phase);
+        Assert.AreEqual(Options.RouletteStake, match.State.PaymentDue!.Amount);
+        Assert.AreEqual(16000, match.State.Players[0].Balance);
+        Assert.AreEqual("invalid_match_action", match.Act(0, MatchAction.RoulettePass, UnexpectedRoll));
+        Assert.IsNull(match.Act(0, MatchAction.Pay, UnexpectedRoll));
+        Assert.AreEqual(16000 - Options.RouletteStake, match.State.Players[0].Balance);
+        Assert.AreEqual("roulette_loss", match.State.LastEvent!.Kind);
     }
 
     private static ClassicMatch WithOffer()
@@ -247,11 +299,13 @@ public sealed class MarketRulesTests
         return Create(state with { Properties = properties ?? [] });
     }
 
-    private static ClassicMatch At(int position, PropertyOwner[] properties)
+    private static ClassicMatch At(int position, PropertyOwner[] properties, string corner = "park", int outcome = 0,
+        IReadOnlyList<ChanceCard>? chances = null)
     {
         var state = Initial();
         state.Players[0] = state.Players[0] with { Position = position };
-        return Create(state with { Properties = properties });
+        return new ClassicMatch(Board, Options, state with { Properties = properties }, corner, _ => outcome,
+            chances ?? Catalog.GetEvents(MatchConfiguration.Perimeter), marketRules: true);
     }
 
     private static MatchState Initial() => ClassicMatch.Create([new(0, 0), new(1, 1), new(2, 2)], Options);

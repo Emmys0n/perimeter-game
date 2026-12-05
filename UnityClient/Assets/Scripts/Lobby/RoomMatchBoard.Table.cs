@@ -215,7 +215,7 @@ namespace Perimeter
                         viewer.waitingForJailPayment ? "end" : "roll", 0, width, !busy);
                     if (canOfferBuyout)
                         MoveButton(controls, room, skin, "Выйти за " + Money(room.economy.jailFee), "jail-buyout", 41, width,
-                            !busy && viewer.debt == 0 && viewer.balance >= room.economy.jailFee, secondary: true);
+                            !busy && viewer.debt == 0, secondary: true, locked: viewer.balance < room.economy.jailFee);
                     break;
                 case "offer":
                     var price = board.Cells[viewer.position].Price;
@@ -225,10 +225,10 @@ namespace Perimeter
                         ? "Отказаться · выставить на аукцион" : "Пропустить покупку", "end", 41, width, !busy, secondary: true);
                     break;
                 case "jailpayment":
-                    MoveButton(controls, room, skin, "Оплатить выход · " + Money(room.economy.jailFee), "jail-pay", 0, width, !busy);
+                    DrawPayment(room.economy.jailFee, "jail-pay");
                     break;
-                case "rentpayment" when game.pendingRent != null:
-                    MoveButton(controls, room, skin, "Заплатить " + Money(game.pendingRent.amount), "rent-pay", 0, width, !busy);
+                case "payment":
+                    DrawPayment(game.paymentAmount, "pay");
                     break;
                 case "roulette":
                     MoveButton(controls, room, skin, "Сыграть · ±" + Money(room.economy.rouletteStake), "roulette-play", 0, width, !busy);
@@ -239,6 +239,10 @@ namespace Perimeter
                     break;
             }
             return height + 8;
+
+            void DrawPayment(int amount, string action) =>
+                MoveButton(controls, room, skin, "Заплатить " + Money(amount), action, 0, width, !busy,
+                    locked: viewer.balance < amount);
         }
 
         private float DrawAuction(RectTransform content, float width, RoomSnapshot room, BoardSkin skin, BoardDefinition board, bool busy)
@@ -418,8 +422,8 @@ namespace Perimeter
                 (limit, $"Стартовый баланс {Money(economy.startingCash)}. За полный круг начисляется {Money(economy.lapBonus)}."),
                 ("Ход", "Первый дубль даёт дополнительный бросок. Второй дубль подряд отправляет в тюрьму."),
                 ("Тюрьма", $"{prison} В свой ход можно выкупиться за {Money(economy.jailFee)} или бросить на дубль. После третьей неудачной попытки нужно оплатить выход."),
-                ("Аренда и аукцион", market
-                    ? "На чужой клетке подтвердите оплату аренды. Если вы отказались от покупки, клетку предложат другим игрокам. Первая ставка на 100к выше цены клетки. Каждая принятая ставка повышает следующую на 100к."
+                ("Платежи и аукцион", market
+                    ? "Кнопка «Заплатить» доступна, когда хватает денег на всю сумму. Для оплаты можно заложить свои клетки или получить деньги по сделке. Если вы отказались от покупки, другим игрокам предлагают клетку на 100к дороже. Каждая принятая ставка повышает следующую на 100к."
                     : "Свободную клетку можно купить при остановке на ней."),
                 ("Клетки и сделки", "Соберите всю группу, чтобы строить филиалы. Заложенные клетки не приносят аренду. Для сделки нажмите на игрока и выберите его или свои клетки на поле."),
                 ("Долги", $"На погашение даётся {economy.debtGraceRounds} своих ходов.")

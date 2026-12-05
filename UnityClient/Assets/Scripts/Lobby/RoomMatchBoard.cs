@@ -335,13 +335,20 @@ namespace Perimeter
         }
 
         private void MoveButton(RectTransform parent, RoomSnapshot room, BoardSkin skin, string title,
-            string action, float y, float width, bool enabled, int position = 0, bool secondary = false)
+            string action, float y, float width, bool enabled, int position = 0, bool secondary = false, bool locked = false)
         {
             var palette = skin.Palette;
-            var button = ui.Surface(parent, title, 0, y, width, 36, Hex(secondary ? palette.raised : palette.accent));
-            ui.Label(button, title, 0, 0, width, 36, 16, Hex(secondary ? palette.ink : palette.background),
+            var button = ui.Surface(parent, title, 0, y, width, 36, Hex(secondary || locked ? palette.raised : palette.accent));
+            ui.Label(button, title, 0, 0, width, 36, 16, Hex(secondary || locked ? palette.ink : palette.background),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
-            ui.Button(button, () => Send(room, action, position)).interactable = enabled;
+            if (locked)
+            {
+                var badge = ui.Surface(button, "Не хватает денег", width - 31, 8, 22, 20, Hex("#4D2431"));
+                var icon = ui.Box(badge, "Замок", 5, 3, 12, 14).gameObject.AddComponent<BoardLock>();
+                icon.color = Hex(palette.accent);
+                icon.raycastTarget = false;
+            }
+            ui.Button(button, () => Send(room, action, position)).interactable = enabled && !locked;
         }
 
         private void Send(RoomSnapshot room, string action, int position = 0) =>
@@ -380,6 +387,8 @@ namespace Perimeter
                 "auction_win" => $"{player} выигрывает аукцион и покупает «{tile}» за {Money(last.amount)}.",
                 "auction_unsold" => $"Торги по «{tile}» завершились без ставок.",
                 "rent_due" => $"{player} должен заплатить {Money(last.amount)} за аренду «{tile}».",
+                "payment_due" when string.IsNullOrEmpty(last.title) => $"{player} должен внести сбор {Money(last.amount)} на клетке «{tile}».",
+                "payment_due" => $"{player} должен заплатить {Money(last.amount)} по событию «{last.title}».",
                 "rent" => $"{player} платит за аренду «{tile}» {Money(last.amount)}.",
                 "rent_debt" => $"{player} остаётся должен {Money(last.amount)} за аренду «{tile}».",
                 "land_mortgaged" => $"{player} попадает на «{tile}» и ничего не платит, так как поле заложено.",
@@ -390,6 +399,7 @@ namespace Perimeter
                 "chance_landing" => $"{player} попадает на поле «Шанс».",
                 "chance_credit" or "chance_collect" => $"{player} получает {Money(last.amount)} по карточке «{last.title}».",
                 "chance_fee" or "chance_pay" => $"{player} должен выплатить {Money(last.amount)} по карточке «{last.title}».",
+                "chance_fee_paid" => $"{player} заплатил {Money(last.amount)} по карточке «{last.title}».",
                 "chance_payment" => $"{player} выплатил {Money(last.amount)} по событию",
                 "chance_move" => $"{player} · {last.title} → «{tile}»" + (last.amount > 0 ? " · за круг +" + Money(last.amount) : ""),
                 "chance_jail" => $"{player} · {last.title} → тюрьма",

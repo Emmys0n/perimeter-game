@@ -232,7 +232,8 @@ internal sealed class Room
                         debts.Length == 0 ? 0 : debts.Min(debt => debt.DueRound), player.Skins ?? CosmeticSelection.Default);
                 }).ToArray(), Game.Winners, Game.RecentEvents ?? [], Game.Doubles > 0 && Game.Phase == MatchPhase.Roll,
                 Game.Jackpot, (Game.Trades ?? []).Where(trade => viewer.Seat is { } seat && trade.Involves(seat)).ToArray(),
-                Game.LastRollSeat, Game.StartedAt, Game.FinishedAt, Game.RollNumber, Game.AfterJailMove, Game.Auction, Game.PendingRent));
+                Game.LastRollSeat, Game.StartedAt, Game.FinishedAt, Game.RollNumber, Game.AfterJailMove, Game.Auction,
+                Game.PaymentDue?.Amount ?? 0));
     }
 
     private string? StartBlocker()
@@ -266,7 +267,7 @@ internal sealed record RoomSnapshot(string Code, string Mode, string Theme, stri
 internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
     RoomProperty[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
     int Jackpot, MatchTrade[] Trades, int LastRollSeat, long StartedAt, long FinishedAt, int RollNumber, bool AfterJailMove,
-    MatchAuction? Auction, MatchRentPayment? PendingRent);
+    MatchAuction? Auction, int PaymentAmount);
 internal sealed record RoomProperty(int Position, int Seat, bool Mortgaged, int Level, bool HasRent, int Rent, bool DiceRent);
 internal sealed record RoomMatchPlayer(int Seat, int Team, int Position, int Balance, bool Eliminated, bool Jailed,
     int JailAttempts, bool HasReleaseRoll, bool WaitingForJailPayment, int Debt, int DebtDueRound, CosmeticSelection Skins);

@@ -10,6 +10,11 @@ internal sealed partial class ClassicMatch
                 Award(card.Amount, "chance_credit", card.Title);
                 break;
             case "fee":
+                if (marketRules)
+                {
+                    RequirePayment(MatchDebtPurpose.ChanceFee, [new(card.Amount)], card.Title);
+                    return;
+                }
                 Charge(card.Amount, null, MatchDebtPurpose.ChanceFee);
                 Log("chance_fee", card.Amount, title: card.Title);
                 break;
@@ -27,7 +32,7 @@ internal sealed partial class ClassicMatch
                 break;
             case "pay":
                 PayOpponents(card);
-                break;
+                return;
             default:
                 throw new InvalidOperationException($"Unknown chance effect '{card.Effect}'.");
         }
@@ -50,10 +55,17 @@ internal sealed partial class ClassicMatch
 
     private void PayOpponents(ChanceCard card)
     {
-        var opponents = OpponentIndexes().ToArray();
-        foreach (var index in opponents)
-            Charge(card.Amount, State.Players[index].Seat, MatchDebtPurpose.ChancePayment);
-        Log("chance_pay", card.Amount * opponents.Length, title: card.Title);
+        var recipients = OpponentIndexes().Select(index => State.Players[index].Seat).ToArray();
+        if (marketRules && recipients.Length > 0)
+        {
+            RequirePayment(MatchDebtPurpose.ChancePayment, recipients.Select(seat => new MatchPaymentCharge(card.Amount, seat)).ToArray(),
+                card.Title);
+            return;
+        }
+        foreach (var seat in recipients)
+            Charge(card.Amount, seat, MatchDebtPurpose.ChancePayment);
+        Log("chance_pay", card.Amount * recipients.Length, title: card.Title);
+        AfterLanding();
     }
 
     private IEnumerable<int> OpponentIndexes() => Enumerable.Range(0, State.Players.Length)

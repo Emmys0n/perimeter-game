@@ -56,8 +56,7 @@
             streamingAssetsUrl: assetRoot + 'StreamingAssets',
             companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
             productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
-            productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
-            devicePixelRatio: 1
+            productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}
         }, progress => {
             startup.textContent = `Загрузка Периметра… ${Math.floor(progress * 100)}%`;
         }).then(() => { startup.hidden = true; }).catch(error => {

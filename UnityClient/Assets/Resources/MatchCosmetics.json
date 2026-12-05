@@ -1,0 +1,12 @@
+{
+  "dice": [
+    {"id":"classic","name":"Кость","face":"#F4E8CD","ink":"#242722","edge":"#C1A97A"},
+    {"id":"jade","name":"Нефрит","face":"#38806A","ink":"#F2FAF6","edge":"#95D6B5"},
+    {"id":"ember","name":"Уголёк","face":"#883E4D","ink":"#FFF1E1","edge":"#E89373"}
+  ],
+  "cells": [
+    {"id":"classic","name":"Оригинал","pattern":"none","tint":"#E9D9B2"},
+    {"id":"brass","name":"Латунная рамка","pattern":"corners","tint":"#F3CC7B"},
+    {"id":"signal","name":"Сигнальная полоса","pattern":"stripe","tint":"#81DBDA"}
+  ]
+}

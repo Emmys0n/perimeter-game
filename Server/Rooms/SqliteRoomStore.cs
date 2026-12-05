@@ -7,7 +7,7 @@ using Perimeter.Server.Matches;
 
 namespace Perimeter.Server.Rooms;
 
-internal sealed class SqliteRoomStore(PerimeterDatabase database, TimeProvider? clock = null) : IRoomStore
+internal sealed class SqliteRoomStore(PerimeterDatabase database, IBoardRulesCatalog boards, TimeProvider? clock = null) : IRoomStore
 {
     private const string Alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -17,7 +17,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database, TimeProvider? 
         using var transaction = connection.BeginTransaction(deferred: true);
         var code = FindCurrentCode(connection, transaction, account.Id);
         var room = code == null ? null : ReadRoom(connection, transaction, code);
-        return new RoomResult(room?.Snapshot(account.Id));
+        return new RoomResult(room?.Snapshot(account.Id, boards));
     }
 
     public RoomResult Create(CurrentAccount account)
@@ -32,7 +32,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database, TimeProvider? 
             if (!TryInsert(connection, transaction, room)) continue;
             SaveMembers(connection, transaction, room);
             transaction.Commit();
-            return new RoomResult(room.Snapshot(account.Id));
+            return new RoomResult(room.Snapshot(account.Id, boards));
         }
 
         throw new InvalidOperationException("Could not generate a unique room code.");
@@ -60,7 +60,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database, TimeProvider? 
         return Change(connection, transaction, account, room, change, leaving);
     }
 
-    private static RoomResult Change(SqliteConnection connection, SqliteTransaction transaction, CurrentAccount account,
+    private RoomResult Change(SqliteConnection connection, SqliteTransaction transaction, CurrentAccount account,
         Room room, Func<Room, string?> change, bool leaving)
     {
         var revision = room.Revision;
@@ -81,7 +81,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database, TimeProvider? 
         }
 
         transaction.Commit();
-        return leaving ? new RoomResult() : new RoomResult(room.Snapshot(account.Id));
+        return leaving ? new RoomResult() : new RoomResult(room.Snapshot(account.Id, boards));
     }
 
     private static string? FindCurrentCode(SqliteConnection connection, SqliteTransaction transaction, long accountId)

@@ -21,7 +21,8 @@ namespace Perimeter
                 (BoardLayout.Perimeter, BoardDefinition.PerimeterLegacyRuleset) => "BoardPerimeter",
                 (BoardLayout.Perimeter, BoardDefinition.PerimeterEventsRuleset) => "BoardPerimeterEvents",
                 (BoardLayout.Perimeter, BoardDefinition.PerimeterSplitRuleset) => "BoardPerimeterSplitCorner",
-                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardPerimeterReleaseCorner",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterReleaseRuleset) => "BoardPerimeterReleaseCorner",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardMarket",
                 _ => throw new NotSupportedException($"Unsupported board ruleset: {layout}/{rulesetVersion}")
             };
 
@@ -35,7 +36,7 @@ namespace Perimeter
 
             try
             {
-                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell),
+                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(cell => ReadCell(cell, config.groupRents)),
                     config.clockwiseFromTopLeft, config.splitJailCorner);
                 boards.Add(key, board);
                 return board;
@@ -46,12 +47,15 @@ namespace Perimeter
             }
         }
 
-        private static BoardCell ReadCell(CellConfig cell)
+        private static BoardCell ReadCell(CellConfig cell, GroupRentConfig[] rents)
         {
             if (cell == null)
                 throw new ArgumentException("A cell is missing.");
 
-            return new BoardCell(cell.id, cell.group, cell.price, cell.rent, cell.effectId, cell.branchCost, cell.branchRents);
+            var terms = rents?.FirstOrDefault(rule => rule.group == cell.group);
+            var baseRent = terms?.amounts?.FirstOrDefault() ?? cell.rent;
+            return new BoardCell(cell.id, cell.group, cell.price, baseRent, cell.effectId, cell.branchCost, cell.branchRents, cell.fee,
+                terms?.multiplyByDice == true);
         }
 
         // Unity fills the fields of these JSON records directly.
@@ -64,6 +68,15 @@ namespace Perimeter
             public bool splitJailCorner;
             public string[] groups;
             public CellConfig[] cells;
+            public GroupRentConfig[] groupRents;
+        }
+
+        [Serializable]
+        private sealed class GroupRentConfig
+        {
+            public string group;
+            public bool multiplyByDice;
+            public int[] amounts;
         }
 
         [Serializable]
@@ -75,6 +88,7 @@ namespace Perimeter
             public int rent;
             public int branchCost;
             public int[] branchRents;
+            public int fee;
             public string effectId;
         }
 #pragma warning restore CS0649

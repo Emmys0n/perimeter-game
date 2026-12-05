@@ -107,6 +107,8 @@ namespace Perimeter
         public long startedAt;
         public long finishedAt;
         public int rollNumber;
+        public bool afterJailMove;
+        public RoomAuction auction;
         public RoomTrade[] trades;
     }
 
@@ -144,7 +146,26 @@ namespace Perimeter
     }
 
     [Serializable]
-    internal sealed class RoomProperty { public int position; public int seat; public bool mortgaged; public int level; }
+    internal sealed class RoomProperty
+    {
+        public int position;
+        public int seat;
+        public bool mortgaged;
+        public int level;
+        public bool hasRent;
+        public int rent;
+        public bool diceRent;
+    }
+
+    [Serializable]
+    internal sealed class RoomAuction
+    {
+        public int position;
+        public int bidderSeat;
+        public int highestSeat;
+        public int highestBid;
+        public int nextBid;
+    }
 
     [Serializable]
     internal sealed class RoomMatchPlayer

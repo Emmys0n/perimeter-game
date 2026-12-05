@@ -174,7 +174,7 @@ namespace Perimeter
                     ui.Label(panel, $"Старт {room.economy.startingCash} тыс. $ · круг +{room.economy.lapBonus} тыс. $\n"
                         + $"Выход из тюрьмы · {room.economy.jailFee} тыс. $\n"
                         + $"На погашение долга · {room.economy.debtGraceRounds} своих ходов\n"
-                        + $"Сбор с клетки · {room.economy.boardFee} тыс. $\n"
+                        + (room.rulesetVersion == BoardDefinition.PerimeterRuleset ? "Сборы · доллар 2.000к, алмаз 1.000к\n" : $"Сбор с клетки · {room.economy.boardFee} тыс. $\n")
                         + (room.corner == "roulette" ? $"Рулетка · ±{room.economy.rouletteStake} тыс. $\n" : "")
                         + limit, 16, 391, 318, 124, 15, Ink, FontStyle.Bold, TextAnchor.UpperLeft);
                 }
@@ -257,22 +257,26 @@ namespace Perimeter
         private float DrawEconomy(RectTransform panel, RoomSnapshot room, float y)
         {
             ui.Label(panel, "Суммы в тысячах игровых долларов", 0, y + 4, 318, 25, 14, Muted);
-            cashInput = EconomyField(panel, "Стартовый баланс (100–10000)", cashDraft ?? room.economy.startingCash.ToString(), y + 36, 5);
+            cashInput = EconomyField(panel, "Стартовый баланс (100–100000)", cashDraft ?? room.economy.startingCash.ToString(), y + 36, 6);
             bonusInput = EconomyField(panel, "За круг (0–3000)", bonusDraft ?? room.economy.lapBonus.ToString(), y + 72, 4);
             roundsInput = EconomyField(panel, "Лимит раундов (0 — до победы)", roundsDraft ?? room.economy.roundLimit.ToString(), y + 108, 3);
             jailFeeInput = EconomyField(panel, "Выход из тюрьмы (0–10000)", jailFeeDraft ?? room.economy.jailFee.ToString(), y + 144, 5);
             debtRoundsInput = EconomyField(panel, "Ходы на погашение (5–20)", debtRoundsDraft ?? room.economy.debtGraceRounds.ToString(), y + 180, 2);
-            boardFeeInput = EconomyField(panel, "Сбор с клетки (0–10000)", boardFeeDraft ?? room.economy.boardFee.ToString(), y + 216, 5);
+            if (room.rulesetVersion == BoardDefinition.PerimeterRuleset)
+                ui.Label(panel, "Сборы поля · доллар 2.000к, алмаз 1.000к", 0, y + 216, 318, 32, 14, Muted);
+            else
+                boardFeeInput = EconomyField(panel, "Сбор с клетки (0–10000)", boardFeeDraft ?? room.economy.boardFee.ToString(), y + 216, 5);
             rouletteStakeInput = EconomyField(panel, "Ставка рулетки (1–10000)", rouletteStakeDraft ?? room.economy.rouletteStake.ToString(), y + 252, 5);
             var hint = ui.Label(panel, "", 0, y + 287, 318, 32, 13, Coral);
             ActionButton(panel, "Сохранить параметры", 0, y + 319, 318, 34, Amber, Background, !controller.Busy, () =>
             {
-                if (!int.TryParse(cashInput.text, out var cash) || cash < 100 || cash > 10000
+                var boardFee = room.economy.boardFee;
+                if (!int.TryParse(cashInput.text, out var cash) || cash < 100 || cash > 100000
                     || !int.TryParse(bonusInput.text, out var bonus) || bonus < 0 || bonus > 3000
                     || !int.TryParse(roundsInput.text, out var rounds) || rounds < 0 || rounds > 100
                     || !int.TryParse(jailFeeInput.text, out var fee) || fee < 0 || fee > 10000
                     || !int.TryParse(debtRoundsInput.text, out var grace) || grace < 5 || grace > 20
-                    || !int.TryParse(boardFeeInput.text, out var boardFee) || boardFee < 0 || boardFee > 10000
+                    || (boardFeeInput != null && (!int.TryParse(boardFeeInput.text, out boardFee) || boardFee < 0 || boardFee > 10000))
                     || !int.TryParse(rouletteStakeInput.text, out var stake) || stake < 1 || stake > 10000)
                 {
                     hint.text = "Проверьте диапазоны значений.";
@@ -456,6 +460,8 @@ namespace Perimeter
             "branch_limit" => "На клетке уже пять уровней филиалов.",
             "insufficient_funds" => "На это действие не хватает денег.",
             "jail_payment_due" => "Погасите плату за выход из тюрьмы.",
+            "auction_in_progress" => "Дождитесь завершения аукциона.",
+            "not_auction_bidder" => "Сейчас очередь другого участника аукциона.",
             "invalid_trade" => "Проверьте деньги и клетки обеих сторон.",
             "trade_player_unavailable" => "Игрок больше не может участвовать в сделке.",
             "trade_already_pending" => "Сначала отзовите своё предложение этому игроку.",

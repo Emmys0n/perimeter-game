@@ -21,7 +21,7 @@ public sealed class PerimeterBoardTests
         Assert.AreEqual(MatchConfiguration.Perimeter, room.Match);
         var current = Catalog.Get(MatchConfiguration.Perimeter);
         Assert.AreEqual("detention-release", current[10].EffectId);
-        Assert.AreEqual("wave", current[11].Id);
+        Assert.AreEqual("market-vk", current[11].Id);
         Assert.HasCount(41, Board);
         Assert.AreEqual("start", Board[0].EffectId);
         Assert.AreEqual("detention", Board[10].EffectId);

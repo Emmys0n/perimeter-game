@@ -4,6 +4,44 @@ using static Perimeter.PrototypeUi;
 
 namespace Perimeter
 {
+    internal sealed class BoardLock : MaskableGraphic
+    {
+        protected override void OnPopulateMesh(VertexHelper vertices)
+        {
+            vertices.Clear();
+            var rect = GetPixelAdjustedRect();
+            var w = rect.width;
+            var h = rect.height;
+            var x = rect.xMin;
+            var y = rect.yMin;
+            BoardMesh.Box(vertices, x, y, w, h * .59f, color);
+            BoardMesh.Box(vertices, x + w * .20f, y + h * .50f, w * .15f, h * .32f, color);
+            BoardMesh.Box(vertices, x + w * .65f, y + h * .50f, w * .15f, h * .32f, color);
+            BoardMesh.Box(vertices, x + w * .29f, y + h * .78f, w * .42f, h * .15f, color);
+            BoardMesh.Box(vertices, x + w * .42f, y + h * .16f, w * .16f, h * .22f, Hex("#4D2431"));
+        }
+    }
+
+    internal sealed class BoardDiamond : MaskableGraphic
+    {
+        protected override void OnPopulateMesh(VertexHelper vertices)
+        {
+            vertices.Clear();
+            var rect = GetPixelAdjustedRect();
+            var bottom = new Vector2(rect.center.x, rect.yMin + rect.height * .12f);
+            var left = new Vector2(rect.xMin, rect.center.y);
+            var right = new Vector2(rect.xMax, rect.center.y);
+            var topLeft = new Vector2(rect.xMin + rect.width * .20f, rect.yMax - rect.height * .16f);
+            var topRight = new Vector2(rect.xMax - rect.width * .20f, topLeft.y);
+            var center = rect.center;
+            BoardMesh.Triangle(vertices, left, center, topLeft, Hex("#507EE6"));
+            BoardMesh.Triangle(vertices, topLeft, center, topRight, Hex("#85E2FB"));
+            BoardMesh.Triangle(vertices, topRight, center, right, Hex("#54B9ED"));
+            BoardMesh.Triangle(vertices, left, bottom, center, Hex("#315DC9"));
+            BoardMesh.Triangle(vertices, center, bottom, right, Hex("#3599D8"));
+        }
+    }
+
     internal sealed class BoardCrown : MaskableGraphic
     {
         protected override void OnPopulateMesh(VertexHelper vertices)

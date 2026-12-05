@@ -56,10 +56,10 @@ namespace Perimeter
             otherSeat = seat;
         }
 
-        public bool CanDisplay(RoomSnapshot room) => IsDraft
-            ? room.game.phase != "finished" && room.game.players.Any(player => player.seat == otherSeat && !player.eliminated) &&
+        public bool CanDisplay(RoomSnapshot room) => room.game.phase is not ("finished" or "auction") && (IsDraft
+            ? room.game.players.Any(player => player.seat == otherSeat && !player.eliminated) &&
                 room.game.players.Any(player => player.seat == room.viewerSeat && !player.eliminated)
-            : room.game.trades?.Any(trade => trade.id == tradeId) == true;
+            : room.game.trades?.Any(trade => trade.id == tradeId) == true);
 
         public bool Contains(int position) => IsDraft && (offered.Contains(position) || requested.Contains(position));
 

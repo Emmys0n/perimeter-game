@@ -54,7 +54,7 @@ namespace Perimeter
             {
                 (BoardDefinition.ClassicRuleset, "compact") => BoardLayout.Compact,
                 (BoardDefinition.ClassicRuleset, "large") => BoardLayout.Large,
-                (BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterSplitRuleset or
+                (BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterReleaseRuleset or BoardDefinition.PerimeterSplitRuleset or
                     BoardDefinition.PerimeterEventsRuleset or BoardDefinition.PerimeterLegacyRuleset, "perimeter") => BoardLayout.Perimeter,
                 _ => null
             };
@@ -136,14 +136,16 @@ namespace Perimeter
                     (section == TableSection.Trade && tradeScreen.Contains(index));
                 var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, selected,
                     () => Select(cellIndex), property?.mortgaged == true, cornerLabel, property?.level ?? 0, room.corner,
-                    splitJail ? () => Select(cellIndex + 1) : null);
+                    splitJail ? () => Select(cellIndex + 1) : null,
+                    property is { hasRent: true } ? RentLabel(property, cell) : null);
                 faces[index] = tile.Art;
                 if (game != null)
                 {
                     if (groupOwners[index] >= 0 && playerStyles.TryGetValue(groupOwners[index], out var style))
                         cosmeticView.Cell(tile.Art, cosmetics.CellsFor(style?.cells), tile.ArtSize, tile.ArtHeight);
                     if (property != null)
-                        tiles.DrawBranches(tile.Art, property.level, 2, 1, tile.ArtSize - 4, property.level == 5 ? 12 : 8);
+                        tiles.DrawBranches(tile.Art, property.level, 2, property.mortgaged ? tile.ArtHeight - 16 : 1,
+                            tile.ArtSize - 4, property.level == 5 ? 12 : 8);
                 }
                 if (splitJail) faces[++index] = tile.Art;
             }
@@ -229,7 +231,7 @@ namespace Perimeter
                 Field("Владелец", owner == null ? "Свободна" : PlayerName(room, owner.seat), 30 + half, 115, half);
                 Field(owner == null ? "Цена покупки" : "Стоимость", Money(cell.ValueAtLevel(level)), 14, 153, half);
                 Field(owner?.mortgaged == true ? "В залоге · аренда" : "Аренда",
-                    Money(owner?.mortgaged == true ? 0 : cell.RentAtLevel(level)), 30 + half, 153, half);
+                    RentLabel(owner, cell), 30 + half, 153, half);
                 if (cell.BranchLimit > 0)
                 {
                     var status = fullGroup ? $"Филиалы {level}/{cell.BranchLimit}" : $"Филиалы {level}/{cell.BranchLimit} · нужна вся группа";
@@ -238,7 +240,8 @@ namespace Perimeter
                         tiles.DrawBranches(card, level, size - 92, 190, 74, level == 5 ? 14 : 10);
                 }
 
-                if (viewer != null && owner?.seat == viewer.seat && room.game.turnSeat == viewer.seat && room.game.phase != "finished")
+                if (viewer != null && owner?.seat == viewer.seat && room.game.turnSeat == viewer.seat &&
+                    room.game.phase is not ("finished" or "auction"))
                 {
                     var value = Mathf.Max(1, cell.Price / 2);
                     var action = owner.mortgaged ? "redeem" : "mortgage";
@@ -263,9 +266,10 @@ namespace Perimeter
                 var description = cell.EffectId switch
                 {
                     "start" => $"За полный круг начисляется {Money(room.economy.lapBonus)}.",
-                    "fee" => "Сбор " + Money(room.economy.boardFee),
+                    "fee" or "diamond" => "Сбор " + Money(cell.Fee > 0 ? cell.Fee : room.economy.boardFee),
                     "penalty" when standard => "Верхняя половина — отдых для посетителей. Нижняя — тюрьма для задержанных.",
-                    "event" when room.rulesetVersion is BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterSplitRuleset or BoardDefinition.PerimeterEventsRuleset =>
+                    "event" when room.rulesetVersion is BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterReleaseRuleset or
+                        BoardDefinition.PerimeterSplitRuleset or BoardDefinition.PerimeterEventsRuleset =>
                         "При остановке выпадает случайное событие. Оно может изменить баланс, переместить фишку или затронуть соперников.",
                     _ => IsSelectedCorner(cell, index) ? DescribeCorner(room) : skin.CellDescription(cell)
                 };
@@ -345,6 +349,14 @@ namespace Perimeter
         internal static string Money(long thousands) =>
             thousands.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.') + "к";
 
+        private static string RentLabel(RoomProperty property, BoardCell cell)
+        {
+            if (property is { mortgaged: true }) return Money(0);
+            if (property is { hasRent: true }) return property.diceRent ? "×" + property.rent : Money(property.rent);
+            if (cell.BaseDiceRent) return "×" + cell.Rent;
+            return Money(cell.RentAtLevel(property?.level ?? 0));
+        }
+
         private static string Thousands(int value) => Money(value);
 
         internal static string PlayerName(RoomSnapshot room, int seat) =>
@@ -360,6 +372,11 @@ namespace Perimeter
                     (last.extraRoll ? " и получает ещё один ход, так как выпал дубль." : "."),
                 "roll" => $"{player} попадает на «{tile}»." + (last.amount > 0 ? $" За круг получает {Money(last.amount)}." : ""),
                 "buy" => $"{player} покупает «{tile}» за {Money(last.amount)}.",
+                "auction_start" => $"«{tile}» выставляется на торги. Стартовая ставка {Money(last.amount)}.",
+                "auction_bid" => $"{player} предлагает {Money(last.amount)} за «{tile}».",
+                "auction_pass" => $"{player} пасует на аукционе.",
+                "auction_win" => $"{player} выигрывает аукцион и покупает «{tile}» за {Money(last.amount)}.",
+                "auction_unsold" => $"Торги по «{tile}» завершились без ставок.",
                 "rent" => $"{player} платит за аренду «{tile}» {Money(last.amount)}.",
                 "rent_debt" => $"{player} остаётся должен {Money(last.amount)} за аренду «{tile}».",
                 "land_mortgaged" => $"{player} попадает на «{tile}» и ничего не платит, так как поле заложено.",
@@ -380,9 +397,11 @@ namespace Perimeter
                 "jail_double" => $"{player} в тюрьме за второй дубль",
                 "jail_tile" => $"{player} отправлен в тюрьму",
                 "jail_attempt" => $"{player} остаётся в тюрьме · {last.amount}/3",
+                "jail_due" => $"У {player} закончились попытки. Нужно подтвердить платёж {Money(last.amount)}.",
                 "jail_fee" => $"{player} заплатил {Money(last.amount)} за выход",
                 "jail_debt" => $"{player} ждёт оплаты выхода из тюрьмы",
-                "jail_release" when room.rulesetVersion == BoardDefinition.PerimeterRuleset => $"{player} вышел из тюрьмы и отдыхает",
+                "jail_release" when room.rulesetVersion == BoardDefinition.PerimeterRuleset => $"{player} выходит из тюрьмы на отдых и получает один бросок.",
+                "jail_release" when room.rulesetVersion == BoardDefinition.PerimeterReleaseRuleset => $"{player} вышел из тюрьмы и отдыхает",
                 "jail_release" => $"{player} вышел из тюрьмы",
                 "mortgage" => $"{player} заложил «{tile}»",
                 "redeem" => $"{player} выкупил «{tile}»",

@@ -59,6 +59,7 @@ namespace Perimeter
             }
             if (section == TableSection.Trade && !tradeScreen.CanDisplay(room))
                 section = TableSection.Feed;
+            if (room.game.phase == "auction") return;
 
             var incoming = IncomingTrade(room);
             if (incoming == null || incoming.id <= seenIncoming) return;
@@ -178,6 +179,7 @@ namespace Perimeter
         private float DrawTurn(RectTransform content, float width, RoomSnapshot room, BoardSkin skin, BoardDefinition board, bool busy)
         {
             var game = room.game;
+            if (game.phase == "auction" && game.auction != null) return DrawAuction(content, width, room, skin, board, busy);
             var palette = skin.Palette;
             var viewer = Array.Find(game.players, player => player.seat == room.viewerSeat);
             var finished = game.phase == "finished";
@@ -188,7 +190,7 @@ namespace Perimeter
             var card = ui.Surface(content, "Текущий ход", 0, 0, width, height, Hex(ownTurn ? palette.turn : palette.panel));
             var headline = finished
                 ? "Итог · " + string.Join(", ", game.winners.Select(seat => PlayerName(room, seat)))
-                : ownTurn ? "Ваш ход" : "Ходит " + PlayerName(room, game.turnSeat);
+                : ownTurn ? game.phase == "jailpayment" ? "Попытки закончились" : "Ваш ход" : "Ходит " + PlayerName(room, game.turnSeat);
             var heading = ui.Label(card, headline, 13, 4, width - 96, 42, 22, Hex(ownTurn ? palette.accent : palette.ink), FontStyle.Bold);
             InterfaceTheme.Restrict(heading);
 
@@ -205,7 +207,7 @@ namespace Perimeter
             switch (game.phase)
             {
                 case "roll":
-                    var roll = game.bonusRoll ? "Бросить ещё раз" : "Бросить кубики";
+                    var roll = game.afterJailMove ? "Бросить после выхода" : game.bonusRoll ? "Бросить ещё раз" : "Бросить кубики";
                     if (viewer.jailed) roll = viewer.hasReleaseRoll ? "Выйти из тюрьмы" : $"Бросить на дубль · {viewer.jailAttempts + 1}/3";
                     MoveButton(controls, room, skin, viewer.waitingForJailPayment ? "Завершить ход" : roll,
                         viewer.waitingForJailPayment ? "end" : "roll", 0, width, !busy);
@@ -217,7 +219,11 @@ namespace Perimeter
                     var price = board.Cells[viewer.position].Price;
                     MoveButton(controls, room, skin, "Купить за " + Money(price), "buy", 0, width,
                         !busy && viewer.balance >= price && viewer.debt == 0);
-                    MoveButton(controls, room, skin, "Пропустить покупку", "end", 41, width, !busy, secondary: true);
+                    MoveButton(controls, room, skin, room.rulesetVersion == BoardDefinition.PerimeterRuleset
+                        ? "Отказаться · выставить на аукцион" : "Пропустить покупку", "end", 41, width, !busy, secondary: true);
+                    break;
+                case "jailpayment":
+                    MoveButton(controls, room, skin, "Оплатить выход · " + Money(room.economy.jailFee), "jail-pay", 0, width, !busy);
                     break;
                 case "roulette":
                     MoveButton(controls, room, skin, "Сыграть · ±" + Money(room.economy.rouletteStake), "roulette-play", 0, width, !busy);
@@ -226,6 +232,30 @@ namespace Perimeter
                 case "end":
                     MoveButton(controls, room, skin, "Завершить ход", "end", 0, width, !busy);
                     break;
+            }
+            return height + 8;
+        }
+
+        private float DrawAuction(RectTransform content, float width, RoomSnapshot room, BoardSkin skin, BoardDefinition board, bool busy)
+        {
+            const float height = 132;
+            var auction = room.game.auction;
+            var palette = skin.Palette;
+            var card = ui.Surface(content, "Аукцион", 0, 0, width, height, Hex(palette.turn));
+            var property = skin.CellName(board.Cells[auction.position]);
+            InterfaceTheme.Restrict(ui.Label(card, "Аукцион · " + property, 12, 3, width - 24, 34, 20,
+                Hex(palette.accent), FontStyle.Bold));
+            var bidder = PlayerName(room, auction.bidderSeat);
+            var leading = auction.highestBid > 0 ? "Лидирует " + PlayerName(room, auction.highestSeat) + " · " + Money(auction.highestBid)
+                : "Стартовая цена " + Money(auction.nextBid);
+            ui.Label(card, leading + "\nСтавку делает " + bidder, 12, 36, width - 24, 43, 14, Hex(palette.ink));
+            if (auction.bidderSeat == room.viewerSeat)
+            {
+                var actionWidth = (width - 32) / 2;
+                var actions = ui.Box(card, "Действия на аукционе", 12, 85, width - 24, 36);
+                MoveButton(actions, room, skin, "Ставка " + Money(auction.nextBid), "auction-bid", 0, actionWidth, !busy);
+                var pass = ui.Box(actions, "Пропустить", actionWidth + 8, 0, actionWidth, 36);
+                MoveButton(pass, room, skin, "Пас", "auction-pass", 0, actionWidth, !busy, secondary: true);
             }
             return height + 8;
         }
@@ -245,10 +275,11 @@ namespace Perimeter
                 var name = PlayerName(room, seat);
                 var playerColor = Hex(skin.TokenColor(seat));
                 var card = ui.Panel(root, name, 0, index++ * (size + 8), size, size, playerColor);
-                var emphasized = seat == selectedPlayer || seat == game.turnSeat;
+                var turnSeat = game.phase == "auction" && game.auction != null ? game.auction.bidderSeat : game.turnSeat;
+                var emphasized = seat == selectedPlayer || seat == turnSeat;
                 var inset = emphasized ? 4 : 2;
                 var face = ui.Panel(card, "Карточка", inset, inset, size - 2 * inset, size - 2 * inset,
-                    Hex(seat == game.turnSeat ? palette.turn : palette.panel));
+                    Hex(seat == turnSeat ? palette.turn : palette.panel));
                 var iconSize = size * .36f;
                 var icon = ui.Box(face, "Монограмма", (size - 2 * inset - iconSize) / 2, size * .10f, iconSize, iconSize);
                 var circle = icon.gameObject.AddComponent<BoardPawn>();
@@ -293,7 +324,7 @@ namespace Perimeter
             var incoming = IncomingTrade(room);
             if (target == null)
             {
-                if (incoming != null && players.Any(player => player.seat == incoming.fromSeat))
+                if (game.phase != "auction" && incoming != null && players.Any(player => player.seat == incoming.fromSeat))
                     TableButton(root, skin, "Договор", 0, height - 38, size, 38,
                         () => OpenTrade(incoming.fromSeat), highlight: true);
                 return;
@@ -317,7 +348,7 @@ namespace Perimeter
                 TableButton(menu, skin, game.phase == "finished" ? "Закрыть партию" : "В лобби", 6, 61, size - 12, 27,
                     game.phase == "finished" ? () => execute(new RoomCommand(RoomAction.Leave, room.code)) : returnToLobby, !busy);
             }
-            else if (!target.eliminated && me is { eliminated: false } && game.phase != "finished")
+            else if (!target.eliminated && me is { eliminated: false } && game.phase is not ("finished" or "auction"))
                 TableButton(menu, skin, "Договор", 6, 41, size - 12, 36, () => OpenTrade(target.seat), !busy, true);
 
             void OpenTrade(int seat)
@@ -377,14 +408,16 @@ namespace Perimeter
             ui.Label(root, "Правила партии", 7, 0, width - 14, 36, 22, Hex(palette.ink), FontStyle.Bold);
             var economy = room.economy;
             var limit = economy.roundLimit == 0 ? "Партия до победы" : "Лимит " + economy.roundLimit + " раундов";
-            var prison = room.rulesetVersion == BoardDefinition.PerimeterRuleset
-                ? "Тюрьма на 10-м шаге. На половине с пончиком фишка ждёт следующего хода после освобождения."
+            var market = room.rulesetVersion == BoardDefinition.PerimeterRuleset;
+            var prison = market
+                ? "Тюрьма на 10-м шаге. После освобождения фишка переходит на отдых и получает один бросок в этот ход."
                 : "Зона тюрьмы и отдыха указана в карточке угловой клетки.";
             var lines = new[]
             {
                 (limit, $"Стартовый баланс {Money(economy.startingCash)}. За полный круг начисляется {Money(economy.lapBonus)}."),
                 ("Ход", "Первый дубль даёт дополнительный бросок. Второй дубль подряд отправляет в тюрьму."),
-                ("Тюрьма", $"{prison} В свой ход можно сразу выкупиться за {Money(economy.jailFee)} или бросить на дубль. После третьей неудачной попытки взимается плата."),
+                ("Тюрьма", $"{prison} В свой ход можно выкупиться за {Money(economy.jailFee)} или бросить на дубль. После третьей неудачной попытки нужно оплатить выход."),
+                ("Аукцион", market ? "При отказе от покупки клетку предлагают всем участникам. Первая ставка равна цене клетки. Каждая следующая повышает цену на 100к." : "Свободную клетку можно купить при остановке на ней."),
                 ("Клетки и сделки", "Соберите всю группу, чтобы строить филиалы. Заложенные клетки не приносят аренду. Для сделки нажмите на игрока и выберите его или свои клетки на поле."),
                 ("Долги", $"На погашение даётся {economy.debtGraceRounds} своих ходов.")
             };

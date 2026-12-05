@@ -22,7 +22,8 @@ namespace Perimeter
         public const string PerimeterLegacyRuleset = "perimeter-v2";
         public const string PerimeterEventsRuleset = "perimeter-v3";
         public const string PerimeterSplitRuleset = "perimeter-v4";
-        public const string PerimeterRuleset = "perimeter-v5";
+        public const string PerimeterReleaseRuleset = "perimeter-v5";
+        public const string PerimeterRuleset = "perimeter-v6";
 
         public BoardDefinition(int sideLength, IEnumerable<string> groups, IEnumerable<BoardCell> cells,
             bool clockwiseFromTopLeft = false, bool splitJailCorner = false)
@@ -87,7 +88,8 @@ namespace Perimeter
     {
         private readonly int[] branchRents;
 
-        public BoardCell(string id, string groupId, int price, int rent, string effectId, int branchCost = 0, int[] branchRents = null)
+        public BoardCell(string id, string groupId, int price, int rent, string effectId, int branchCost = 0, int[] branchRents = null,
+            int fee = 0, bool baseDiceRent = false)
         {
             Id = id;
             GroupId = groupId;
@@ -95,6 +97,8 @@ namespace Perimeter
             Rent = rent;
             EffectId = effectId;
             BranchCost = branchCost;
+            Fee = fee;
+            BaseDiceRent = baseDiceRent;
             this.branchRents = branchRents;
         }
 
@@ -104,6 +108,8 @@ namespace Perimeter
         public int Rent { get; }
         public string EffectId { get; }
         public int BranchCost { get; }
+        public int Fee { get; }
+        public bool BaseDiceRent { get; }
         public int BranchLimit => branchRents?.Length ?? 0;
         public int RentAtLevel(int level) => level > 0 && level <= BranchLimit ? branchRents[level - 1] : Rent;
         public int ValueAtLevel(int level) => Price + BranchCost * level;

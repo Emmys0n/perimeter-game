@@ -23,13 +23,13 @@ namespace Perimeter
         public (Image Border, RectTransform Art, float ArtSize, float ArtHeight) Draw(RectTransform board,
             BoardDefinition definition, int index, float step, BoardSkin skin, int? ownerSeat, bool selected,
             Action select, bool mortgaged = false, string labelOverride = null, int level = 0, string activeCorner = null,
-            Action selectRest = null)
+            Action selectRest = null, string rentCaption = null)
         {
             var cell = definition.Cells[index];
             var (x, y) = definition.GridPosition(index);
             if (definition.ClockwiseFromTopLeft)
                 return DrawPerimeterTile(board, definition, cell, x, y, step, skin, ownerSeat, selected, select,
-                    mortgaged, labelOverride, level, activeCorner, selectRest);
+                    mortgaged, labelOverride, level, activeCorner, selectRest, rentCaption);
 
             var palette = skin.Palette;
             var edgeSize = step - 2;
@@ -66,7 +66,8 @@ namespace Perimeter
 
         private (Image Border, RectTransform Art, float ArtSize, float ArtHeight) DrawPerimeterTile(RectTransform board,
             BoardDefinition definition, BoardCell cell, int x, int y, float step, BoardSkin skin, int? ownerSeat,
-            bool selected, Action select, bool mortgaged, string labelOverride, int level, string activeCorner, Action selectRest)
+            bool selected, Action select, bool mortgaged, string labelOverride, int level, string activeCorner, Action selectRest,
+            string rentCaption)
         {
             var last = definition.SideLength - 1;
             var cornerDepth = CornerDepth(step);
@@ -84,10 +85,12 @@ namespace Perimeter
             var brand = skin.CellBrand(cell);
             if (cell.EffectId is "penalty" or "detention" or "detention-release")
                 DrawJail(tile, width, height);
-            else if (!cell.IsProperty && cell.EffectId == "fee")
-                ui.Label(tile, "$", 2, 0, width - 4, height, 19, Hex("#247967"), FontStyle.Bold, TextAnchor.MiddleCenter);
+            else if (cell.EffectId is "fee" or "diamond")
+                DrawFee(tile, cell, width, height);
             else if (cell.EffectId == "event")
                 DrawIcon(tile, cell, activeCorner, 3, 3, width - 6, height - 6);
+            else if (cell.IsProperty && LoadBrandIcon(brand) != null)
+                DrawIcon(tile, cell, activeCorner, 4, 4, width - 8, height - 8, brand);
             else if (cell.IsProperty && width > height)
             {
                 var iconWidth = height - 6;
@@ -113,12 +116,35 @@ namespace Perimeter
             {
                 var price = ownerSeat.HasValue ? (mortgaged ? 0 : cell.RentAtLevel(level)) : cell.Price;
                 DrawPrice(edge, PriceSide(x, y, last), outerWidth, outerHeight, price, skin.GroupColor(cell.GroupId),
-                    TileInk, select, true);
+                    TileInk, select, true, rentCaption);
+                if (mortgaged)
+                {
+                    ui.Panel(tile, "Затемнение залога", 0, 0, width, height, new Color(.04f, .06f, .09f, .58f));
+                    var badge = ui.Surface(tile, "Заложено", width / 2 - 10, 1, 20, 16, Hex("#4D2431"));
+                    var icon = ui.Box(badge, "Замок", 5, 2, 10, 12).gameObject.AddComponent<BoardLock>();
+                    icon.color = Hex("#FFE1AD");
+                    icon.raycastTarget = false;
+                }
             }
             return (edge.GetComponent<Image>(), tile, width, height);
 
             float Depth(int coordinate) => coordinate == 0 || coordinate == last ? cornerDepth : regular;
             float Origin(int coordinate) => coordinate == 0 ? 0 : cornerDepth + (coordinate - 1) * regular;
+        }
+
+        private void DrawFee(RectTransform tile, BoardCell cell, float width, float height)
+        {
+            var faceHeight = cell.Fee > 0 ? height - 13 : height;
+            if (cell.EffectId == "diamond")
+            {
+                var size = Mathf.Min(width, faceHeight) * .6f;
+                var gem = ui.Box(tile, "Алмаз", (width - size) / 2, (faceHeight - size) / 2, size, size)
+                    .gameObject.AddComponent<BoardDiamond>();
+                gem.raycastTarget = false;
+            }
+            else
+                ui.Label(tile, "$", 2, 0, width - 4, faceHeight, 22, Hex("#247967"), FontStyle.Bold, TextAnchor.MiddleCenter);
+            if (cell.Fee > 0) TileLabel(tile, "−" + FormatPrice(cell.Fee), 2, height - 14, width - 4, 13, 10);
         }
 
         private void DrawJail(RectTransform tile, float width, float height)
@@ -146,7 +172,7 @@ namespace Perimeter
         }
 
         private void DrawPrice(RectTransform edge, BoardSide side, float width, float height, int price,
-            string background, Color ink, Action select, bool compactMoney)
+            string background, Color ink, Action select, bool compactMoney, string captionOverride = null)
         {
             var vertical = side is BoardSide.Left or BoardSide.Right;
             var length = vertical ? height : width;
@@ -160,8 +186,7 @@ namespace Perimeter
                 _ => (width + PriceGap, 0f)
             };
             var strip = ui.Panel(edge, "Price strip", x, y, vertical ? band : length, vertical ? length : band, Hex(background));
-            var caption = compactMoney ? price.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.') + "к"
-                : price.ToString(CultureInfo.InvariantCulture);
+            var caption = captionOverride ?? (compactMoney ? FormatPrice(price) : price.ToString(CultureInfo.InvariantCulture));
             var label = ui.Label(strip, caption, 0, 0,
                 length, band, compactMoney ? 10 : length < 42 ? 8 : 10, ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             label.resizeTextForBestFit = compactMoney;
@@ -173,6 +198,8 @@ namespace Perimeter
                 label.rectTransform.localEulerAngles = new Vector3(0, 0, side == BoardSide.Left ? 90 : -90);
             ui.Button(strip, () => select());
         }
+
+        private static string FormatPrice(int value) => value.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.') + "к";
 
         public void DrawBranches(RectTransform parent, int level, float x, float y, float width, float availableHeight)
         {
@@ -208,10 +235,12 @@ namespace Perimeter
                     "drinks" => 12, "hotels" => 13, "tech" or "media" => 14, _ => -1
                 }
             };
-            if (index < 0) return;
-            var icon = LoadBrandIcon(brand) ?? LoadAtlasIcon(index);
+            var icon = LoadBrandIcon(brand);
+            if (icon == null && index >= 0) icon = LoadAtlasIcon(index);
             if (icon == null) return;
             var area = ui.Box(parent, "Значок клетки", x, y, width, height);
+            area.pivot = new Vector2(.5f, .5f);
+            area.anchoredPosition = new Vector2(x + width / 2, -y - height / 2);
             var image = area.gameObject.AddComponent<Image>();
             image.sprite = icon;
             image.preserveAspect = true;
@@ -238,6 +267,8 @@ namespace Perimeter
                     const int inset = 12;
                     var rect = new Rect(index % icons.columns * width + inset,
                         (icons.rows - 1 - index / icons.columns) * height + inset, width - 2 * inset, height - 2 * inset);
+                    if (icons.frames != null && index < icons.frames.Length && icons.frames[index] is { } frame)
+                        rect = new Rect(frame.x, texture.height - frame.y - frame.height, frame.width, frame.height);
                     brandIcons.Add(icons.slugs[index], Sprite.Create(texture, rect, new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect));
                 }
             }
@@ -251,6 +282,18 @@ namespace Perimeter
             public int columns;
             public int rows;
             public string[] slugs;
+            public BrandFrame[] frames;
+#pragma warning restore CS0649
+        }
+
+        [Serializable]
+        private sealed class BrandFrame
+        {
+#pragma warning disable CS0649
+            public int x;
+            public int y;
+            public int width;
+            public int height;
 #pragma warning restore CS0649
         }
 

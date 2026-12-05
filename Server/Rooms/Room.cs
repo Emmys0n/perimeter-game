@@ -30,7 +30,7 @@ internal sealed class Room
     }
 
     public static Room Create(string code, CurrentAccount host) =>
-        new(code, host.Id, "free", RoomCatalog.DefaultTheme, "park", "auto", MatchOptions.Default, null, null, 0,
+        new(code, host.Id, "free", RoomCatalog.DefaultTheme, "park", "auto", MatchOptions.MarketDefault, null, null, 0,
             [new RoomMember(host.Id, host.Login, 0, false, true)]);
 
     public string Code { get; }
@@ -171,7 +171,7 @@ internal sealed class Room
         if (Member(accountId) is not { Active: true, Seat: { } seat }) return "not_in_room";
 
         var match = new ClassicMatch(boards.Get(configuration), Settings.Economy, state, Settings.Corner, choose,
-            boards.GetEvents(configuration));
+            boards.GetEvents(configuration), configuration.MarketRules);
         var error = apply(match, seat);
         if (error != null) return error;
         Game = match.State.Phase == MatchPhase.Finished && state.Phase != MatchPhase.Finished
@@ -204,11 +204,12 @@ internal sealed class Room
         return null;
     }
 
-    public RoomSnapshot Snapshot(long accountId)
+    public RoomSnapshot Snapshot(long accountId, IBoardRulesCatalog? boards = null)
     {
         var viewer = Member(accountId)!;
         var activeCount = members.Count(member => member.Active);
         var configuration = Match ?? MatchConfiguration.Perimeter;
+        var board = Game == null ? null : boards?.Get(configuration);
         return new RoomSnapshot(Code, Mode.Id, Settings.Theme, Settings.Corner, Started, Revision,
             configuration.Layout, configuration.CellCount, configuration.RulesetVersion, Settings.LayoutPreference, activeCount, accountId == HostId,
             viewer.Seat ?? -1, viewer.Ready, Started ? null : StartBlocker(),
@@ -217,7 +218,12 @@ internal sealed class Room
             RoomCatalog.AvailableModes, RoomCatalog.AvailableThemes, RoomCatalog.AvailableCorners, RoomCatalog.AvailableLayouts,
             Settings.Economy, Game == null ? null : new RoomGameSnapshot(Game.Round,
                 Game.Phase == MatchPhase.Finished ? -1 : Game.Players[Game.TurnIndex].Seat, Game.Phase.ToString().ToLowerInvariant(),
-                Game.LastRoll, Game.LastEvent, Game.Properties, Game.Players.Select(player =>
+                Game.LastRoll, Game.LastEvent, Game.Properties.Select(property =>
+                {
+                    var rent = board == null ? (RentQuote?)null : RentQuote.For(board, property, Game.Properties);
+                    return new RoomProperty(property.Position, property.Seat, property.Mortgaged, property.Level,
+                        rent.HasValue, rent?.Amount ?? 0, rent?.MultiplyByDice ?? false);
+                }).ToArray(), Game.Players.Select(player =>
                 {
                     var debts = (Game.Debts ?? []).Where(debt => debt.Seat == player.Seat).ToArray();
                     return new RoomMatchPlayer(player.Seat, player.Team, player.Position, player.Balance, player.Eliminated,
@@ -226,7 +232,7 @@ internal sealed class Room
                         debts.Length == 0 ? 0 : debts.Min(debt => debt.DueRound), player.Skins ?? CosmeticSelection.Default);
                 }).ToArray(), Game.Winners, Game.RecentEvents ?? [], Game.Doubles > 0 && Game.Phase == MatchPhase.Roll,
                 Game.Jackpot, (Game.Trades ?? []).Where(trade => viewer.Seat is { } seat && trade.Involves(seat)).ToArray(),
-                Game.LastRollSeat, Game.StartedAt, Game.FinishedAt, Game.RollNumber));
+                Game.LastRollSeat, Game.StartedAt, Game.FinishedAt, Game.RollNumber, Game.AfterJailMove, Game.Auction));
     }
 
     private string? StartBlocker()
@@ -258,7 +264,9 @@ internal sealed record RoomSnapshot(string Code, string Mode, string Theme, stri
     IReadOnlyList<RoomChoice> Themes, IReadOnlyList<RoomChoice> Corners, IReadOnlyList<RoomChoice> Layouts,
     MatchOptions Economy, RoomGameSnapshot? Game);
 internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
-    PropertyOwner[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
-    int Jackpot, MatchTrade[] Trades, int LastRollSeat, long StartedAt, long FinishedAt, int RollNumber);
+    RoomProperty[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
+    int Jackpot, MatchTrade[] Trades, int LastRollSeat, long StartedAt, long FinishedAt, int RollNumber, bool AfterJailMove,
+    MatchAuction? Auction);
+internal sealed record RoomProperty(int Position, int Seat, bool Mortgaged, int Level, bool HasRent, int Rent, bool DiceRent);
 internal sealed record RoomMatchPlayer(int Seat, int Team, int Position, int Balance, bool Eliminated, bool Jailed,
     int JailAttempts, bool HasReleaseRoll, bool WaitingForJailPayment, int Debt, int DebtDueRound, CosmeticSelection Skins);

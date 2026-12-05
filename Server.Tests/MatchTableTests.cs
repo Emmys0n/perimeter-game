@@ -9,7 +9,8 @@ namespace Perimeter.Server.Tests;
 public sealed class MatchTableTests
 {
     private static readonly BoardRulesCatalog Catalog = new();
-    private static readonly IReadOnlyList<TileRule> Board = Catalog.Get(MatchConfiguration.Perimeter);
+    private static readonly IReadOnlyList<TileRule> Board = Catalog.Get(new MatchConfiguration("perimeter", 40,
+        MatchConfiguration.PerimeterReleaseVersion));
 
     [TestMethod]
     public void ElevenFromStartReachesWave()

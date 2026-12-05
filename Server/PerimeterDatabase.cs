@@ -30,6 +30,11 @@ internal sealed class PerimeterDatabase
                 login_key TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS account_cosmetics (
+                account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+                dice_skin TEXT NOT NULL,
+                cell_skin TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS sessions (
                 token_hash TEXT PRIMARY KEY NOT NULL,
                 account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

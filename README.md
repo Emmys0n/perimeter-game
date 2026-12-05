@@ -25,6 +25,19 @@ bash scripts/run-local.sh
 
 Для работы в редакторе откройте `UnityClient` в Unity Hub, выберите **Perimeter → Open Prototype** и нажмите **Play**. Сетевую кнопку проверяйте в Web-сборке.
 
+### Локальные переменные окружения
+
+Создайте `.env` на основе [.env.example](.env.example) и добавьте свои значения. Чтобы загрузить их перед запуском, выполните из корня проекта следующие команды Bash.
+
+```sh
+set -a
+source .env
+set +a
+bash scripts/run-local.sh
+```
+
+Git игнорирует `.env` и его локальные варианты вроде `.env.production`. В GitHub Actions реальные параметры и секреты задаются в окружении `production`. [Настройки выкладки](docs/deploy.md#github-actions)
+
 ## Что можно проверить
 
 ### Комнаты
@@ -83,6 +96,10 @@ bash scripts/run-local.sh
 ## Настройки аккаунтов
 
 По умолчанию сессия действует 7 дней. Список запрашивается каждые 2 секунды, аккаунт остаётся онлайн 10 секунд после последнего сигнала. Путь к базе и оба срока задаются в [настройках сервера](Server/appsettings.json) или через `Accounts__DatabasePath`, `Accounts__SessionLifetime` и `Accounts__PresenceGrace`. Локальная база находится в `Server/App_Data/` и не попадает в Git.
+
+## Работа с изменениями
+
+Каждую задачу начинайте в отдельной ветке от `origin/main`. После проверки сделайте коммит в формате `тип(область): описание`, запушьте ветку и откройте PR в `main`. [Правила проекта](AGENTS.md) · [Шаблон PR](.github/pull_request_template.md) · [Conventional Commits](https://www.conventionalcommits.org/ru/v1.0.0/)
 
 ## Выпуск обновлений
 

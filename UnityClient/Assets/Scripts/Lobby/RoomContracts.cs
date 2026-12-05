@@ -96,6 +96,7 @@ namespace Perimeter
         public string phase;
         public bool bonusRoll;
         public RoomDice lastRoll;
+        public int lastRollSeat;
         public RoomMatchEvent lastEvent;
         public RoomMatchEvent[] recentEvents;
         public RoomProperty[] properties;
@@ -151,6 +152,7 @@ namespace Perimeter
         public bool waitingForJailPayment;
         public int debt;
         public int debtDueRound;
+        public CosmeticSelection skins;
     }
 
     [Serializable]

@@ -14,19 +14,24 @@ namespace Perimeter
         private readonly IBoardSkinCatalog skins;
         private readonly Action<RoomCommand> execute;
         private readonly BoardTileView tiles;
+        private readonly IMatchCosmeticCatalog cosmetics;
+        private readonly MatchCosmeticView cosmeticView;
         private readonly RoomTradeScreen tradeScreen;
         private string displayedRoom;
         private string displayedLayout;
         private int selectedCell = -1;
         private bool showTrades;
 
-        public RoomMatchBoard(PrototypeUi ui, IBoardCatalog boards, IBoardSkinCatalog skins, Action<RoomCommand> execute)
+        public RoomMatchBoard(PrototypeUi ui, IBoardCatalog boards, IBoardSkinCatalog skins, IMatchCosmeticCatalog cosmetics,
+            Action<RoomCommand> execute)
         {
             this.ui = ui;
             this.boards = boards;
             this.skins = skins;
             this.execute = execute;
             tiles = new BoardTileView(ui);
+            this.cosmetics = cosmetics;
+            cosmeticView = new MatchCosmeticView(ui);
             tradeScreen = new RoomTradeScreen(ui, execute);
         }
 
@@ -112,22 +117,29 @@ namespace Perimeter
             var borders = new Image[definition.Cells.Count];
             RectTransform content = null;
             var viewer = game == null ? null : Array.Find(game.players, player => player.seat == room.viewerSeat);
+            var groupOwners = game == null ? null : CompleteGroupOwners.Resolve(definition, game.properties);
+            var playerStyles = game?.players.ToDictionary(player => player.seat, player => player.skins);
             var openingCorner = room.corner == "park" ? null : room.corners?.FirstOrDefault(choice => choice.id == room.corner)?.name;
             for (var index = 0; index < definition.Cells.Count; index++)
             {
                 var cellIndex = index;
                 var property = game == null ? null : Array.Find(game.properties, item => item.position == index);
-                var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, index == selectedCell,
-                    () => Select(cellIndex), property?.mortgaged == true);
-                borders[index] = tile.Border;
-                if (index == 0 && openingCorner != null)
+                var cornerLabel = index != 0 ? null : room.corner switch
                 {
-                    var marker = room.corner == "teleport" ? "ТЕЛЕП." : room.corner == "roulette" ? "ШАНС" : "ДЖЕКПОТ";
-                    var band = ui.Panel(tile.Art, marker, 1, 1, tile.ArtSize - 2, 11, Hex(palette.special));
-                    ui.Label(band, marker, 0, 0, tile.ArtSize - 2, 11, 8, Hex(palette.ink),
-                        FontStyle.Bold, TextAnchor.MiddleCenter);
+                    "teleport" => "ТЕЛЕП.",
+                    "roulette" => "ШАНС",
+                    "jackpot" => "ДЖЕКПОТ",
+                    _ => null
+                };
+                var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, index == selectedCell,
+                    () => Select(cellIndex), property?.mortgaged == true, cornerLabel);
+                borders[index] = tile.Border;
+                if (game != null)
+                {
+                    if (groupOwners[index] >= 0 && playerStyles.TryGetValue(groupOwners[index], out var style))
+                        cosmeticView.Cell(tile.Art, cosmetics.CellsFor(style?.cells), tile.ArtSize, tile.ArtSize);
+                    DrawTokens(tile.Art, game, skin, index, tile.ArtSize);
                 }
-                if (game != null) DrawTokens(tile.Art, game, skin, index, tile.ArtSize);
             }
             RenderCenter();
 
@@ -151,29 +163,42 @@ namespace Perimeter
                 {
                     var cell = definition.Cells[selectedCell];
                     var owner = game == null ? null : Array.Find(game.properties, item => item.position == selectedCell);
+                    var style = groupOwners != null && playerStyles.TryGetValue(groupOwners[selectedCell], out var selection)
+                        ? cosmetics.CellsFor(selection?.cells) : null;
                     content = DrawCellCard(center, centerSize, room, skin, cell, selectedCell, owner,
-                        selectedCell == 0 ? openingCorner : null, () => Select(-1), viewer, busy);
+                        selectedCell == 0 ? openingCorner : null, () => Select(-1), viewer, busy, style);
                     return;
                 }
 
                 var summary = game == null ? $"{room.cellCount} клеток" : game.phase == "finished"
                     ? "Партия завершена" : $"Раунд {game.round}";
                 content = ui.Box(center, "Match summary", 0, 0, centerSize, centerSize);
-                ui.Label(content, summary, 0, centerSize / 2 - 37, centerSize, 38,
+                var showDice = game?.lastRoll is { first: >= 1 and <= 6, second: >= 1 and <= 6 };
+                var mid = centerSize / 2;
+                ui.Label(content, summary, 0, mid - (showDice ? 93 : 37), centerSize, 38,
                     24, Hex(palette.accent), FontStyle.Bold, TextAnchor.MiddleCenter);
+                if (showDice)
+                {
+                    playerStyles.TryGetValue(game.lastRollSeat, out var roller);
+                    cosmeticView.Dice(content, cosmetics.DiceFor(roller?.dice), game.lastRoll.first, game.lastRoll.second,
+                        centerSize / 2, mid - 36, 50);
+                    if (game.lastRollSeat >= 0)
+                        ui.Label(content, PlayerName(room, game.lastRollSeat), 0, mid + 20, centerSize, 25, 13,
+                            Hex(palette.ink), FontStyle.Normal, TextAnchor.MiddleCenter);
+                }
                 var hint = viewer != null && viewer.debt > 0
                     ? $"Ваш долг {Money(viewer.debt)} до конца своего хода в раунде {viewer.debtDueRound}"
                     : "Нажмите на клетку, чтобы открыть карточку. Цены в тыс. $";
-                ui.Label(content, hint, 10, centerSize / 2 + 5, centerSize - 20, 48,
+                ui.Label(content, hint, 10, mid + (showDice ? 47 : 5), centerSize - 20, 48,
                     13, Hex(palette.muted), FontStyle.Normal, TextAnchor.MiddleCenter);
                 if (game != null && room.corner == "jackpot")
-                    ui.Label(content, $"Джекпот {Money(game.jackpot)}", 0, centerSize / 2 + 62, centerSize, 28, 16,
+                    ui.Label(content, $"Джекпот {Money(game.jackpot)}", 0, mid + (showDice ? 96 : 62), centerSize, 28, 16,
                         Hex(palette.accent), FontStyle.Bold, TextAnchor.MiddleCenter);
             }
         }
 
         private RectTransform DrawCellCard(RectTransform center, float size, RoomSnapshot room, BoardSkin skin, BoardCell cell,
-            int index, RoomProperty owner, string cornerName, Action close, RoomMatchPlayer viewer, bool busy)
+            int index, RoomProperty owner, string cornerName, Action close, RoomMatchPlayer viewer, bool busy, CellStyle style)
         {
             var palette = skin.Palette;
             var ink = Hex(palette.ink);
@@ -185,7 +210,9 @@ namespace Perimeter
             ui.Label(closeButton, "×", 0, 0, 30, 30, 21, ink, FontStyle.Normal, TextAnchor.MiddleCenter);
             ui.Button(closeButton, () => close());
 
-            tiles.DrawArt(card, cell, skin, 14, 47, 98, 60);
+            var picture = ui.Box(card, "Cell picture", 14, 47, 98, 60);
+            tiles.DrawArt(picture, cell, skin, 0, 0, 98, 60);
+            if (style != null) cosmeticView.Cell(picture, style, 98, 60);
             ui.Label(card, cornerName ?? skin.CellName(cell), 125, 45, size - 139, 73, 21,
                 ink, FontStyle.Bold, TextAnchor.UpperLeft);
             ui.Panel(card, "Divider", 14, 126, size - 28, 1, Hex(palette.line));

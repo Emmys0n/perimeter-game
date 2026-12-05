@@ -176,7 +176,8 @@ public sealed class TradeAndCornerTests
         Assert.AreEqual(3, match.State.Players[0].Position);
         Assert.AreEqual(1475, match.State.Players[0].Balance);
         Assert.AreEqual(1525, match.State.Players[1].Balance);
-        Assert.AreEqual("teleport", match.State.RecentEvents![1].Kind);
+        CollectionAssert.AreEqual(new[] { "dice", "roll", "teleport", "rent" },
+            match.State.RecentEvents!.Select(entry => entry.Kind).ToArray());
         Assert.AreEqual("rent", match.State.LastEvent!.Kind);
     }
 

@@ -1,0 +1,368 @@
+{
+  "columns": 8,
+  "rows": 8,
+  "slugs": [
+    "apple",
+    "samsung",
+    "sony",
+    "marriott",
+    "hilton",
+    "bookingdotcom",
+    "airbnb",
+    "tesla",
+    "bmw",
+    "volvo",
+    "adidas",
+    "puma",
+    "thenorthface",
+    "spotify",
+    "netflix",
+    "twitch",
+    "epicgames",
+    "steam",
+    "playstation",
+    "redbull",
+    "cocacola",
+    "starbucks",
+    "delta",
+    "lufthansa",
+    "turkishairlines",
+    "tacobell",
+    "burgerking",
+    "kfc",
+    "chanel",
+    "hugoboss",
+    "mercedesbenz",
+    "lacoste",
+    "vk",
+    "rockstargames",
+    "facebook",
+    "twitter",
+    "audi",
+    "pepsi",
+    "fanta",
+    "americanairlines",
+    "britishairways",
+    "ford",
+    "mcdonalds",
+    "rovio",
+    "holidayinn",
+    "radisson",
+    "novotel",
+    "landrover",
+    "nokia"
+  ],
+  "frames": [
+    {
+      "x": 19,
+      "y": 10,
+      "width": 90,
+      "height": 108
+    },
+    {
+      "x": 138,
+      "y": 54,
+      "width": 108,
+      "height": 20
+    },
+    {
+      "x": 266,
+      "y": 52,
+      "width": 108,
+      "height": 24
+    },
+    {
+      "x": 394,
+      "y": 21,
+      "width": 108,
+      "height": 86
+    },
+    {
+      "x": 522,
+      "y": 42,
+      "width": 108,
+      "height": 44
+    },
+    {
+      "x": 650,
+      "y": 10,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 781,
+      "y": 10,
+      "width": 102,
+      "height": 108
+    },
+    {
+      "x": 906,
+      "y": 10,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 10,
+      "y": 138,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 138,
+      "y": 138,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 266,
+      "y": 157,
+      "width": 108,
+      "height": 70
+    },
+    {
+      "x": 394,
+      "y": 150,
+      "width": 108,
+      "height": 84
+    },
+    {
+      "x": 522,
+      "y": 165,
+      "width": 108,
+      "height": 54
+    },
+    {
+      "x": 650,
+      "y": 138,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 801,
+      "y": 138,
+      "width": 62,
+      "height": 108
+    },
+    {
+      "x": 913,
+      "y": 138,
+      "width": 94,
+      "height": 108
+    },
+    {
+      "x": 17,
+      "y": 266,
+      "width": 94,
+      "height": 108
+    },
+    {
+      "x": 138,
+      "y": 266,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 266,
+      "y": 277,
+      "width": 108,
+      "height": 86
+    },
+    {
+      "x": 394,
+      "y": 288,
+      "width": 108,
+      "height": 64
+    },
+    {
+      "x": 522,
+      "y": 301,
+      "width": 108,
+      "height": 37
+    },
+    {
+      "x": 650,
+      "y": 266,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 778,
+      "y": 310,
+      "width": 108,
+      "height": 20
+    },
+    {
+      "x": 906,
+      "y": 266,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 10,
+      "y": 394,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 138,
+      "y": 399,
+      "width": 108,
+      "height": 98
+    },
+    {
+      "x": 270,
+      "y": 394,
+      "width": 100,
+      "height": 108
+    },
+    {
+      "x": 394,
+      "y": 429,
+      "width": 108,
+      "height": 38
+    },
+    {
+      "x": 522,
+      "y": 437,
+      "width": 108,
+      "height": 22
+    },
+    {
+      "x": 651,
+      "y": 440,
+      "width": 107,
+      "height": 16
+    },
+    {
+      "x": 778,
+      "y": 394,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 906,
+      "y": 438,
+      "width": 108,
+      "height": 20
+    },
+    {
+      "x": 10,
+      "y": 522,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 138,
+      "y": 522,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 266,
+      "y": 522,
+      "width": 108,
+      "height": 108
+    },
+    {
+      "x": 394,
+      "y": 531,
+      "width": 108,
+      "height": 90
+    },
+    {
+      "x": 522,
+      "y": 556,
+      "width": 108,
+      "height": 40
+    },
+    {
+      "x": 664,
+      "y": 522,
+      "width": 80,
+      "height": 108
+    },
+    {
+      "x": 778,
+      "y": 532,
+      "width": 108,
+      "height": 88
+    },
+    {
+      "x": 906,
+      "y": 523,
+      "width": 108,
+      "height": 106
+    },
+    {
+      "x": 10,
+      "y": 689,
+      "width": 108,
+      "height": 30
+    },
+    {
+      "x": 138,
+      "y": 682,
+      "width": 108,
+      "height": 44
+    },
+    {
+      "x": 266,
+      "y": 656,
+      "width": 108,
+      "height": 96
+    },
+    {
+      "x": 401,
+      "y": 690,
+      "width": 92,
+      "height": 27
+    },
+    {
+      "x": 526,
+      "y": 658,
+      "width": 100,
+      "height": 93
+    },
+    {
+      "x": 650,
+      "y": 686,
+      "width": 108,
+      "height": 36
+    },
+    {
+      "x": 778,
+      "y": 682,
+      "width": 108,
+      "height": 44
+    },
+    {
+      "x": 906,
+      "y": 675,
+      "width": 108,
+      "height": 58
+    },
+    {
+      "x": 10,
+      "y": 818,
+      "width": 108,
+      "height": 28
+    }
+  ],
+  "sources": {
+    "simpleIcons": "https://github.com/simple-icons/simple-icons/tree/16.0.0",
+    "rovio": "https://www.rovio.com/press-material/",
+    "wikimedia": [
+      "https://commons.wikimedia.org/wiki/File:Chanel_logo.svg",
+      "https://commons.wikimedia.org/wiki/File:Hugo_Boss_logo_2021.svg",
+      "https://commons.wikimedia.org/wiki/File:Mercedes-Benz_free_logo.svg",
+      "https://commons.wikimedia.org/wiki/File:Lacoste_wordmark_2011.svg",
+      "https://commons.wikimedia.org/wiki/File:Twitter_bird_logo_black.svg",
+      "https://commons.wikimedia.org/wiki/File:Pepsi_logo_2014.svg",
+      "https://commons.wikimedia.org/wiki/File:Fanta_logo_(2009).svg",
+      "https://commons.wikimedia.org/wiki/File:Holiday_Inn_by_IHG_logo.svg",
+      "https://commons.wikimedia.org/wiki/File:Radisson_Blu_logo.svg",
+      "https://commons.wikimedia.org/wiki/File:Novotel_logo_(2016).svg",
+      "https://commons.wikimedia.org/wiki/File:Land_Rover_1978_logo.svg"
+    ]
+  }
+}

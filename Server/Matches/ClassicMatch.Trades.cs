@@ -7,6 +7,7 @@ internal sealed partial class ClassicMatch
     public string? ProposeTrade(int seat, int target, TradeSide offer, TradeSide request)
     {
         if (State.Phase == MatchPhase.Finished) return "match_finished";
+        if (State.Auction != null) return "auction_in_progress";
         if (seat == target) return "invalid_trade";
         if (PendingTrades.Any(trade => trade.FromSeat == seat && trade.ToSeat == target))
             return "trade_already_pending";
@@ -29,6 +30,7 @@ internal sealed partial class ClassicMatch
     public string? ResolveTrade(int seat, int id, bool accept)
     {
         if (State.Phase == MatchPhase.Finished) return "match_finished";
+        if (State.Auction != null) return "auction_in_progress";
         var trade = Array.Find(PendingTrades, proposal => proposal.Id == id && proposal.Involves(seat));
         if (trade == null) return "trade_not_found";
         if (!accept)

@@ -1,3 +1,5 @@
+using Perimeter.Server.Cosmetics;
+
 namespace Perimeter.Server.Matches;
 
 internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchOptions options, MatchState state,
@@ -10,7 +12,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
     public static MatchState Create(IEnumerable<MatchSeat> seats, MatchOptions options) =>
         new(1, 0, MatchPhase.Roll, null, null, [],
             seats.OrderBy(seat => seat.Seat)
-                .Select(seat => new MatchPlayerState(seat.Seat, seat.Team, 0, options.StartingCash, false)).ToArray(), []);
+                .Select(seat => new MatchPlayerState(seat.Seat, seat.Team, 0, options.StartingCash, false, Skins: seat.Skins)).ToArray(), []);
 
     public string? Act(int seat, MatchAction action, Func<DiceRoll> roll, int? position = null)
     {
@@ -61,7 +63,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
     {
         if (WaitingForJailPayment) return "jail_payment_due";
         var dice = Current.ReleaseRoll ?? roll();
-        State = State with { LastRoll = dice };
+        State = State with { LastRoll = dice, LastRollSeat = Current.Seat };
 
         if (Current.Jailed)
         {
@@ -380,13 +382,13 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
 
 internal enum MatchPhase { Roll, Offer, End, Finished, Roulette }
 internal enum MatchAction { Roll, Buy, End, Forfeit, Mortgage, Redeem, RoulettePlay, RoulettePass }
-internal sealed record MatchSeat(int Seat, int Team);
+internal sealed record MatchSeat(int Seat, int Team, CosmeticSelection? Skins = null);
 internal sealed record DiceRoll(int First, int Second)
 {
     public bool IsDouble => First == Second;
 }
 internal sealed record MatchPlayerState(int Seat, int Team, int Position, int Balance, bool Eliminated,
-    bool Jailed = false, int JailAttempts = 0, DiceRoll? ReleaseRoll = null);
+    bool Jailed = false, int JailAttempts = 0, DiceRoll? ReleaseRoll = null, CosmeticSelection? Skins = null);
 internal sealed record PropertyOwner(int Position, int Seat, bool Mortgaged = false);
 internal sealed record MatchEvent(string Kind, int Seat, int Position, int Amount);
 internal enum MatchDebtPurpose { Unspecified, Rent, Jail, BoardFee, Roulette }
@@ -398,4 +400,4 @@ internal sealed record MatchDebt(int Seat, int? CreditorSeat, int Position, int 
 internal sealed record MatchState(int Round, int TurnIndex, MatchPhase Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
     PropertyOwner[] Properties, MatchPlayerState[] Players, int[] Winners, int Doubles = 0, bool RepeatRoll = false,
     MatchDebt[]? Debts = null, MatchEvent[]? RecentEvents = null, int Jackpot = 0, MatchTrade[]? Trades = null,
-    int NextTradeId = 1);
+    int NextTradeId = 1, int LastRollSeat = -1);

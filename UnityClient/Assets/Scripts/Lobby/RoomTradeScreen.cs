@@ -138,7 +138,7 @@ namespace Perimeter
                 var titleText = (property.position + 1) + " · " + skin.CellName(cell);
                 if (property.mortgaged) titleText += " · залог";
                 var selected = selection.Contains(property.position);
-                var tile = ui.Panel(list, titleText, 3, row * 34 + 2, width - 6, 30, Hex(selected ? palette.accent : palette.raised));
+                var tile = ui.Surface(list, titleText, 3, row * 34 + 2, width - 6, 30, Hex(selected ? palette.accent : palette.raised));
                 var label = ui.Label(tile, titleText, 6, 0, width - 18, 30, 13,
                     Hex(selected ? palette.background : palette.ink));
                 label.verticalOverflow = VerticalWrapMode.Truncate;
@@ -235,7 +235,7 @@ namespace Perimeter
             float width, bool enabled, Action action, bool primary = false)
         {
             var palette = skin.Palette;
-            var panel = ui.Panel(root, text, x, y, width, 32, Hex(primary ? palette.accent : palette.raised));
+            var panel = ui.Surface(root, text, x, y, width, 32, Hex(primary ? palette.accent : palette.raised));
             ui.Label(panel, text, 5, 0, width - 10, 32, 14, Hex(primary ? palette.background : palette.ink),
                 FontStyle.Bold, TextAnchor.MiddleCenter).verticalOverflow = VerticalWrapMode.Truncate;
             ui.Button(panel, () => action()).interactable = enabled;

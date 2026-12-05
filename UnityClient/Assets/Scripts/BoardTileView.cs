@@ -18,7 +18,7 @@ namespace Perimeter
 
         public (Image Border, RectTransform Art, float ArtSize) Draw(RectTransform board,
             BoardDefinition definition, int index, float step, BoardSkin skin, int? ownerSeat, bool selected,
-            Action select, bool mortgaged = false)
+            Action select, bool mortgaged = false, string labelOverride = null)
         {
             var cell = definition.Cells[index];
             var (x, y) = definition.GridPosition(index);
@@ -28,7 +28,19 @@ namespace Perimeter
                 edgeSize, edgeSize, Hex(selected ? palette.accent : palette.line));
             var size = edgeSize - 4;
             var tile = ui.Panel(edge, "Cell face", 2, 2, size, size, Hex(cell.IsProperty ? palette.raised : palette.special));
-            DrawArt(tile, cell, skin, 2, 2, size - 4, size - 4);
+            if (labelOverride != null || skin.CellImage(cell) == BoardSkin.DefaultCellImage)
+            {
+                var caption = ui.Label(tile, labelOverride ?? skin.CellLabel(cell), 3, 5, size - 6, size - 13,
+                    size < 36 ? 8 : 10, Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
+                caption.verticalOverflow = VerticalWrapMode.Truncate;
+                caption.resizeTextForBestFit = true;
+                caption.resizeTextMinSize = 7;
+                caption.resizeTextMaxSize = size < 36 ? 8 : 10;
+            }
+            else
+                DrawArt(tile, cell, skin, 2, 2, size - 4, size - 4);
+            if (cell.IsProperty)
+                ui.Panel(tile, "Group color", 0, 9, 2, size - 19, Hex(skin.GroupColor(cell.GroupId)));
             ui.Button(edge, () => select());
             if (cell.IsProperty)
             {

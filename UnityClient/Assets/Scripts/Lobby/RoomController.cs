@@ -43,7 +43,7 @@ namespace Perimeter
             ApiReply<RoomData> reply = null;
             yield return api.Current(result => reply = result);
             if (requestVersion != version) yield break;
-            if (reply.Payload == null)
+            if (reply?.Payload == null)
             {
                 if (!Disconnected)
                 {
@@ -71,26 +71,40 @@ namespace Perimeter
             Busy = true;
             Error = null;
             var requestVersion = ++version;
-            Changed?.Invoke();
-
-            ApiReply<RoomData> reply = null;
-            yield return api.Execute(command, result => reply = result);
-            if (requestVersion != version) yield break;
-            if (reply.Payload != null)
+            try
             {
-                Current = ReadRoom(reply.Payload);
-                Disconnected = false;
+                Changed?.Invoke();
+                ApiReply<RoomData> reply = null;
+                yield return api.Execute(command, result => reply = result);
+                if (requestVersion != version) yield break;
+                if (reply?.Payload != null)
+                {
+                    Current = ReadRoom(reply.Payload);
+                    Disconnected = false;
+                }
+                else
+                {
+                    Error = reply?.Error ?? "connection";
+                }
             }
-            else
+            finally
             {
-                Error = reply.Error;
+                if (requestVersion == version)
+                {
+                    Busy = false;
+                    Changed?.Invoke();
+                }
             }
-
-            Busy = false;
-            Changed?.Invoke();
         }
 
-        private static RoomSnapshot ReadRoom(RoomData reply) =>
-            string.IsNullOrEmpty(reply.room?.code) ? null : reply.room;
+        private static RoomSnapshot ReadRoom(RoomData reply)
+        {
+            var room = reply.room;
+            if (string.IsNullOrEmpty(room?.code)) return null;
+
+            // JsonUtility can create an empty object for a null game field.
+            if (!room.started) room.game = null;
+            return room;
+        }
     }
 }

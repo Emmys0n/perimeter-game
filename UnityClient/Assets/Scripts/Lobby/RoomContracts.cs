@@ -109,6 +109,7 @@ namespace Perimeter
         public int rollNumber;
         public bool afterJailMove;
         public RoomAuction auction;
+        public RoomRentPayment pendingRent;
         public RoomTrade[] trades;
     }
 
@@ -165,6 +166,12 @@ namespace Perimeter
         public int highestSeat;
         public int highestBid;
         public int nextBid;
+    }
+
+    [Serializable]
+    internal sealed class RoomRentPayment
+    {
+        public int amount;
     }
 
     [Serializable]

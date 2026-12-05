@@ -97,23 +97,25 @@ public sealed class MarketRulesTests
         var match = WithOffer();
         Assert.IsNull(match.Act(0, MatchAction.End, UnexpectedRoll));
         Assert.AreEqual(MatchPhase.Auction, match.State.Phase);
-        Assert.AreEqual(600, match.State.Auction!.NextBid);
+        Assert.AreEqual(700, match.State.Auction!.NextBid);
         Assert.AreEqual(1, match.State.Auction.BidderSeat);
+        CollectionAssert.AreEqual(new[] { 0 }, match.State.Auction.PassedSeats);
         Assert.AreEqual("not_auction_bidder", match.Act(0, MatchAction.AuctionBid, UnexpectedRoll));
         Assert.IsNull(match.Act(1, MatchAction.AuctionBid, UnexpectedRoll));
 
         var matchState = JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(match.State))!;
         var resumed = Create(matchState);
-        Assert.AreEqual(700, resumed.State.Auction!.NextBid);
+        Assert.AreEqual(800, resumed.State.Auction!.NextBid);
         Assert.AreEqual(16000, resumed.State.Players[1].Balance);
         Assert.IsNull(resumed.Act(2, MatchAction.AuctionBid, UnexpectedRoll));
-        Assert.AreEqual(800, resumed.State.Auction!.NextBid);
-        Assert.IsNull(resumed.Act(0, MatchAction.AuctionPass, UnexpectedRoll));
+        Assert.AreEqual(900, resumed.State.Auction!.NextBid);
+        Assert.AreEqual(1, resumed.State.Auction.BidderSeat);
+        Assert.AreEqual("not_auction_bidder", resumed.Act(0, MatchAction.AuctionBid, UnexpectedRoll));
         Assert.IsNull(resumed.Act(1, MatchAction.AuctionPass, UnexpectedRoll));
 
         Assert.IsNull(resumed.State.Auction);
         Assert.AreEqual(new PropertyOwner(1, 2), resumed.State.Properties.Single());
-        Assert.AreEqual(15300, resumed.State.Players[2].Balance);
+        Assert.AreEqual(15200, resumed.State.Players[2].Balance);
         Assert.AreEqual(16000, resumed.State.Players[1].Balance);
         Assert.AreEqual(1, resumed.State.TurnIndex);
     }
@@ -123,7 +125,10 @@ public sealed class MarketRulesTests
     {
         var match = WithOffer();
         Assert.IsNull(match.Act(0, MatchAction.End, UnexpectedRoll));
-        foreach (var seat in new[] { 1, 2, 0 }) Assert.IsNull(match.Act(seat, MatchAction.AuctionPass, UnexpectedRoll));
+        Assert.IsNull(match.Act(1, MatchAction.AuctionPass, UnexpectedRoll));
+        Assert.AreEqual(2, match.State.Auction!.BidderSeat);
+        Assert.AreEqual(700, match.State.Auction.NextBid);
+        Assert.IsNull(match.Act(2, MatchAction.AuctionPass, UnexpectedRoll));
         Assert.HasCount(0, match.State.Properties);
         Assert.IsNull(match.State.Auction);
         Assert.AreEqual(1, match.State.TurnIndex);
@@ -134,11 +139,16 @@ public sealed class MarketRulesTests
     [DataRow(2, 500)]
     [DataRow(3, 1000)]
     [DataRow(4, 2000)]
-    public void CarsChargeByNumberOwned(int count, int rent)
+    public void CarRentDependsOnNumberOwnedAndRequiresConfirmation(int count, int rent)
     {
         var cars = new[] { 5, 15, 25, 35 }.Take(count).Select(position => new PropertyOwner(position, 1)).ToArray();
         var match = At(2, cars);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.AreEqual(MatchPhase.RentPayment, match.State.Phase);
+        Assert.AreEqual(new MatchRentPayment(1, rent), match.State.PendingRent);
+        Assert.AreEqual(16000, match.State.Players[0].Balance);
+        Assert.AreEqual(16000, match.State.Players[1].Balance);
+        Assert.IsNull(match.Act(0, MatchAction.RentPay, UnexpectedRoll));
         Assert.AreEqual(16000 - rent, match.State.Players[0].Balance);
         Assert.AreEqual(16000 + rent, match.State.Players[1].Balance);
     }
@@ -151,8 +161,55 @@ public sealed class MarketRulesTests
         var games = new[] { 12, 28 }.Take(count).Select(position => new PropertyOwner(position, 1)).ToArray();
         var match = At(9, games);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
-        Assert.AreEqual(16000 - rent, match.State.Players[0].Balance);
+        Assert.AreEqual(rent, match.State.PendingRent!.Amount);
+        Assert.AreEqual(16000, match.State.Players[0].Balance);
         Assert.AreEqual(new RentQuote(150 * count, true), RentQuote.For(Board, games[0], games));
+    }
+
+    [TestMethod]
+    public void RentPromptSurvivesReloadAndPaymentKeepsTheEarnedDouble()
+    {
+        var match = At(1, [new PropertyOwner(3, 1)]);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(1, 1)));
+        var resumed = Create(JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(match.State))!);
+        var rent = Board[3].Rent;
+        Assert.AreEqual(new MatchRentPayment(1, rent), resumed.State.PendingRent);
+        Assert.AreEqual("invalid_match_action", resumed.Act(0, MatchAction.End, UnexpectedRoll));
+        Assert.AreEqual("invalid_match_action", resumed.Act(0, MatchAction.Roll, UnexpectedRoll));
+        Assert.AreEqual("not_your_turn", resumed.Act(1, MatchAction.RentPay, UnexpectedRoll));
+        Assert.IsNull(resumed.Act(0, MatchAction.RentPay, UnexpectedRoll));
+        Assert.AreEqual(MatchPhase.Roll, resumed.State.Phase);
+        Assert.IsNull(resumed.State.PendingRent);
+        Assert.AreEqual("invalid_match_action", resumed.Act(0, MatchAction.RentPay, UnexpectedRoll));
+        Assert.AreEqual(16000 - rent, resumed.State.Players[0].Balance);
+    }
+
+    [TestMethod]
+    public void InsufficientFundsBecomeRentDebtOnlyOnConfirmation()
+    {
+        var state = Initial();
+        state.Players[0] = state.Players[0] with { Balance = 100, Position = 2 };
+        var match = Create(state with { Properties = [new PropertyOwner(5, 1)] });
+        Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.IsNull(match.State.Debts);
+        Assert.AreEqual(100, match.State.Players[0].Balance);
+        Assert.IsNull(match.Act(0, MatchAction.RentPay, UnexpectedRoll));
+        Assert.AreEqual(MatchPhase.End, match.State.Phase);
+        Assert.AreEqual(0, match.State.Players[0].Balance);
+        Assert.AreEqual(16100, match.State.Players[1].Balance);
+        Assert.AreEqual(new MatchDebt(0, 1, 5, 150, 1 + Options.DebtGraceRounds, MatchDebtPurpose.Rent),
+            match.State.Debts!.Single());
+    }
+
+    [TestMethod]
+    public void RentPromptClosesWhenTheCreditorForfeits()
+    {
+        var match = At(2, [new PropertyOwner(5, 1)]);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.IsNull(match.Act(1, MatchAction.Forfeit, UnexpectedRoll));
+        Assert.AreEqual(MatchPhase.End, match.State.Phase);
+        Assert.IsNull(match.State.PendingRent);
+        Assert.AreEqual(16000, match.State.Players[0].Balance);
     }
 
     [TestMethod]
@@ -161,6 +218,7 @@ public sealed class MarketRulesTests
         var match = At(9, [new PropertyOwner(12, 1, true), new PropertyOwner(28, 1)]);
         Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
         Assert.AreEqual(16000, match.State.Players[0].Balance);
+        Assert.IsNull(match.State.PendingRent);
         Assert.AreEqual("land_mortgaged", match.State.LastEvent!.Kind);
     }
 

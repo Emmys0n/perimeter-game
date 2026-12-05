@@ -5,7 +5,7 @@ internal sealed partial class ClassicMatch
     private void StartAuction()
     {
         var position = Current.Position;
-        var auction = new MatchAuction(position, Current.Seat, -1, 0, board[position].Price, []);
+        var auction = new MatchAuction(position, Current.Seat, -1, 0, OpeningBid(position), [Current.Seat]);
         Log("auction_start", auction.NextBid);
         AdvanceAuction(auction, State.TurnIndex);
     }
@@ -37,12 +37,14 @@ internal sealed partial class ClassicMatch
     {
         var auction = State.Auction!;
         if (auction.HighestSeat == seat)
-            auction = auction with { HighestSeat = -1, HighestBid = 0, NextBid = board[auction.Position].Price };
+            auction = auction with { HighestSeat = -1, HighestBid = 0, NextBid = OpeningBid(auction.Position) };
         if (auction.BidderSeat == seat)
             AdvanceAuction(auction, Array.FindIndex(State.Players, player => player.Seat == seat));
         else
             State = State with { Auction = auction };
     }
+
+    private int OpeningBid(int position) => board[position].Price + MatchAuction.Increment;
 
     private void AdvanceAuction(MatchAuction auction, int after)
     {

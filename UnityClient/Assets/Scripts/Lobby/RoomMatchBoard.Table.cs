@@ -179,7 +179,9 @@ namespace Perimeter
         private float DrawTurn(RectTransform content, float width, RoomSnapshot room, BoardSkin skin, BoardDefinition board, bool busy)
         {
             var game = room.game;
-            if (game.phase == "auction" && game.auction != null) return DrawAuction(content, width, room, skin, board, busy);
+            if (game.phase == "auction")
+                return game.auction != null && game.auction.bidderSeat == room.viewerSeat
+                    ? DrawAuction(content, width, room, skin, board, busy) : 0;
             var palette = skin.Palette;
             var viewer = Array.Find(game.players, player => player.seat == room.viewerSeat);
             var finished = game.phase == "finished";
@@ -225,6 +227,9 @@ namespace Perimeter
                 case "jailpayment":
                     MoveButton(controls, room, skin, "Оплатить выход · " + Money(room.economy.jailFee), "jail-pay", 0, width, !busy);
                     break;
+                case "rentpayment" when game.pendingRent != null:
+                    MoveButton(controls, room, skin, "Заплатить " + Money(game.pendingRent.amount), "rent-pay", 0, width, !busy);
+                    break;
                 case "roulette":
                     MoveButton(controls, room, skin, "Сыграть · ±" + Money(room.economy.rouletteStake), "roulette-play", 0, width, !busy);
                     MoveButton(controls, room, skin, "Пропустить рулетку", "roulette-pass", 41, width, !busy, secondary: true);
@@ -245,18 +250,14 @@ namespace Perimeter
             var property = skin.CellName(board.Cells[auction.position]);
             InterfaceTheme.Restrict(ui.Label(card, "Аукцион · " + property, 12, 3, width - 24, 34, 20,
                 Hex(palette.accent), FontStyle.Bold));
-            var bidder = PlayerName(room, auction.bidderSeat);
             var leading = auction.highestBid > 0 ? "Лидирует " + PlayerName(room, auction.highestSeat) + " · " + Money(auction.highestBid)
                 : "Стартовая цена " + Money(auction.nextBid);
-            ui.Label(card, leading + "\nСтавку делает " + bidder, 12, 36, width - 24, 43, 14, Hex(palette.ink));
-            if (auction.bidderSeat == room.viewerSeat)
-            {
-                var actionWidth = (width - 32) / 2;
-                var actions = ui.Box(card, "Действия на аукционе", 12, 85, width - 24, 36);
-                MoveButton(actions, room, skin, "Ставка " + Money(auction.nextBid), "auction-bid", 0, actionWidth, !busy);
-                var pass = ui.Box(actions, "Пропустить", actionWidth + 8, 0, actionWidth, 36);
-                MoveButton(pass, room, skin, "Пас", "auction-pass", 0, actionWidth, !busy, secondary: true);
-            }
+            ui.Label(card, leading, 12, 36, width - 24, 43, 14, Hex(palette.ink));
+            var actionWidth = (width - 32) / 2;
+            var actions = ui.Box(card, "Действия на аукционе", 12, 85, width - 24, 36);
+            MoveButton(actions, room, skin, "Ставка " + Money(auction.nextBid), "auction-bid", 0, actionWidth, !busy);
+            var pass = ui.Box(actions, "Пропустить", actionWidth + 8, 0, actionWidth, 36);
+            MoveButton(pass, room, skin, "Отказаться", "auction-pass", 0, actionWidth, !busy, secondary: true);
             return height + 8;
         }
 
@@ -417,7 +418,9 @@ namespace Perimeter
                 (limit, $"Стартовый баланс {Money(economy.startingCash)}. За полный круг начисляется {Money(economy.lapBonus)}."),
                 ("Ход", "Первый дубль даёт дополнительный бросок. Второй дубль подряд отправляет в тюрьму."),
                 ("Тюрьма", $"{prison} В свой ход можно выкупиться за {Money(economy.jailFee)} или бросить на дубль. После третьей неудачной попытки нужно оплатить выход."),
-                ("Аукцион", market ? "При отказе от покупки клетку предлагают всем участникам. Первая ставка равна цене клетки. Каждая следующая повышает цену на 100к." : "Свободную клетку можно купить при остановке на ней."),
+                ("Аренда и аукцион", market
+                    ? "На чужой клетке подтвердите оплату аренды. Если вы отказались от покупки, клетку предложат другим игрокам. Первая ставка на 100к выше цены клетки. Каждая принятая ставка повышает следующую на 100к."
+                    : "Свободную клетку можно купить при остановке на ней."),
                 ("Клетки и сделки", "Соберите всю группу, чтобы строить филиалы. Заложенные клетки не приносят аренду. Для сделки нажмите на игрока и выберите его или свои клетки на поле."),
                 ("Долги", $"На погашение даётся {economy.debtGraceRounds} своих ходов.")
             };

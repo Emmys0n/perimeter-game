@@ -9,28 +9,38 @@ namespace Perimeter
 {
     internal sealed class RoomMatchBoard
     {
+        private const float HeaderHeight = 62;
         private readonly PrototypeUi ui;
         private readonly IBoardCatalog boards;
         private readonly IBoardSkinCatalog skins;
         private readonly Action<RoomCommand> execute;
         private readonly BoardTileView tiles;
+        private readonly IMatchCosmeticCatalog cosmetics;
+        private readonly MatchCosmeticView cosmeticView;
         private readonly RoomTradeScreen tradeScreen;
+        private readonly Sprite cityArt;
+        private readonly Sprite spaceArt;
         private string displayedRoom;
         private string displayedLayout;
         private int selectedCell = -1;
         private bool showTrades;
 
-        public RoomMatchBoard(PrototypeUi ui, IBoardCatalog boards, IBoardSkinCatalog skins, Action<RoomCommand> execute)
+        public RoomMatchBoard(PrototypeUi ui, IBoardCatalog boards, IBoardSkinCatalog skins, IMatchCosmeticCatalog cosmetics,
+            Action<RoomCommand> execute)
         {
             this.ui = ui;
             this.boards = boards;
             this.skins = skins;
             this.execute = execute;
             tiles = new BoardTileView(ui);
+            this.cosmetics = cosmetics;
+            cosmeticView = new MatchCosmeticView(ui);
             tradeScreen = new RoomTradeScreen(ui, execute);
+            cityArt = InterfaceTheme.Illustration("NightDistrict");
+            spaceArt = InterfaceTheme.Illustration("LunarQuarter");
         }
 
-        public void Draw(RectTransform root, RoomSnapshot room, float width, bool busy, string notice)
+        public void Draw(RectTransform root, RoomSnapshot room, float x, float y, float width, float height, bool busy, string notice)
         {
             if (displayedRoom != room.code || displayedLayout != room.layout)
             {
@@ -45,8 +55,9 @@ namespace Perimeter
             var palette = skin.Palette;
             var game = room.game;
             var playing = game != null;
-            var panel = ui.Panel(root, "Board", 389, 139, width, 554, Hex(palette.panel));
-            var heading = ui.Label(panel, "", 18, 12, width - 200, 34, 20, Hex(palette.ink), FontStyle.Bold);
+            var panel = ui.Surface(root, "Игровой стол", x, y, width, height, Hex(palette.panel));
+            var heading = ui.Label(panel, "", 20, 12, width - 208, 40, 25, Hex(palette.ink), FontStyle.Bold);
+            ui.Panel(panel, "Разделитель", 20, 55, width - 40, 1, Hex(palette.line));
             var ruleset = string.IsNullOrEmpty(room.rulesetVersion) ? BoardDefinition.ClassicRuleset : room.rulesetVersion;
             if (ruleset != BoardDefinition.ClassicRuleset || (room.layout != "compact" && room.layout != "large"))
             {
@@ -56,8 +67,9 @@ namespace Perimeter
             }
 
             var definition = boards.Load(room.layout == "large" ? BoardLayout.Large : BoardLayout.Compact, ruleset);
-            var size = playing ? Mathf.Min(480, width - 252) : 480;
-            var left = playing ? 18 : (width - size) / 2;
+            var fieldColumn = playing ? width * .59f : width;
+            var size = Mathf.Min(height - HeaderHeight - 16, fieldColumn - 40);
+            var left = (fieldColumn - size) / 2;
             var canTrade = playing && game.phase != "finished" &&
                 Array.Exists(game.players, player => player.seat == room.viewerSeat && !player.eliminated);
             if (!canTrade) showTrades = false;
@@ -65,8 +77,8 @@ namespace Perimeter
             RectTransform body = null;
             if (canTrade)
             {
-                var toggle = ui.Panel(panel, "Trade toggle", width - 171, 12, 153, 34, Hex(palette.raised));
-                toggleLabel = ui.Label(toggle, "", 0, 0, 153, 34, 14, Hex(palette.ink),
+                var toggle = ui.Surface(panel, "Сделки", width - 172, 11, 152, 36, Hex(palette.raised));
+                toggleLabel = ui.Label(toggle, "", 0, 0, 152, 36, 15, Hex(palette.ink),
                     FontStyle.Bold, TextAnchor.MiddleCenter);
                 ui.Button(toggle, () => { showTrades = !showTrades; RenderBody(); });
             }
@@ -79,20 +91,21 @@ namespace Perimeter
                     body.gameObject.SetActive(false);
                     UnityEngine.Object.Destroy(body.gameObject);
                 }
-                body = ui.Box(panel, "Match body", 0, 0, width, 554);
-                heading.text = showTrades ? "Сделки" : (playing ? "Поле · " : "Предпросмотр поля · ") + skin.Name;
+                body = ui.Box(panel, "Содержимое партии", 0, 0, width, height);
+                heading.text = showTrades ? "Сделки" : skin.Name + (playing ? "" : $" · {room.cellCount} клеток");
                 if (toggleLabel != null)
                 {
                     var incoming = game.trades?.Count(trade => trade.toSeat == room.viewerSeat) ?? 0;
                     toggleLabel.text = showTrades ? "К полю" : incoming == 0 ? "Сделки" : $"Сделки · {incoming}";
                 }
                 if (showTrades)
-                    tradeScreen.Draw(ui.Box(body, "Trades", 18, 54, width - 36, 480), room, definition, skin,
-                        width - 36, busy, notice, RenderBody);
+                    tradeScreen.Draw(ui.Box(body, "Сделки", 20, HeaderHeight + 8, width - 40, height - HeaderHeight - 8), room, definition, skin,
+                        width - 40, busy, notice, RenderBody);
                 else
                 {
                     DrawField(body, room, skin, definition, left, size, busy);
-                    if (playing) DrawGameControls(body, room, skin, definition, left + size + 16, width - size - left - 34, busy, notice);
+                    if (playing) DrawGameControls(body, room, skin, definition, fieldColumn + 4, width - fieldColumn - 24,
+                        height - HeaderHeight - 17, busy, notice);
                 }
             }
         }
@@ -104,30 +117,40 @@ namespace Perimeter
             var game = room.game;
             const float margin = BoardTileView.PriceMargin;
             var gridSize = size - 2 * margin;
-            var board = ui.Panel(panel, "Board cells", left + margin, 54 + margin, gridSize, gridSize, Hex(palette.center));
+            var surround = ui.Surface(panel, "Основа поля", left, HeaderHeight, size, size, Hex(palette.background));
+            var board = ui.Panel(surround, "Клетки", margin, margin, gridSize, gridSize, Hex(palette.center));
             var step = gridSize / definition.SideLength;
             var inset = step + 8;
             var centerSize = gridSize - 2 * inset;
-            var center = ui.Box(board, "Board center", inset, inset, centerSize, centerSize);
+            var center = ui.Surface(board, "Центр поля", inset, inset, centerSize, centerSize, Hex(palette.background));
+            InterfaceTheme.Cover(ui, center, room.theme == "space" ? spaceArt : cityArt, 2, 2, centerSize - 4, centerSize - 4,
+                new Color(1, 1, 1, .36f), .33f);
             var borders = new Image[definition.Cells.Count];
             RectTransform content = null;
             var viewer = game == null ? null : Array.Find(game.players, player => player.seat == room.viewerSeat);
+            var groupOwners = game == null ? null : CompleteGroupOwners.Resolve(definition, game.properties);
+            var playerStyles = game?.players.ToDictionary(player => player.seat, player => player.skins);
             var openingCorner = room.corner == "park" ? null : room.corners?.FirstOrDefault(choice => choice.id == room.corner)?.name;
             for (var index = 0; index < definition.Cells.Count; index++)
             {
                 var cellIndex = index;
                 var property = game == null ? null : Array.Find(game.properties, item => item.position == index);
-                var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, index == selectedCell,
-                    () => Select(cellIndex), property?.mortgaged == true);
-                borders[index] = tile.Border;
-                if (index == 0 && openingCorner != null)
+                var cornerLabel = index != 0 ? null : room.corner switch
                 {
-                    var marker = room.corner == "teleport" ? "ТЕЛЕП." : room.corner == "roulette" ? "ШАНС" : "ДЖЕКПОТ";
-                    var band = ui.Panel(tile.Art, marker, 1, 1, tile.ArtSize - 2, 11, Hex(palette.special));
-                    ui.Label(band, marker, 0, 0, tile.ArtSize - 2, 11, 8, Hex(palette.ink),
-                        FontStyle.Bold, TextAnchor.MiddleCenter);
+                    "teleport" => "ТЕЛЕП.",
+                    "roulette" => "ШАНС",
+                    "jackpot" => "ДЖЕКПОТ",
+                    _ => null
+                };
+                var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, index == selectedCell,
+                    () => Select(cellIndex), property?.mortgaged == true, cornerLabel);
+                borders[index] = tile.Border;
+                if (game != null)
+                {
+                    if (groupOwners[index] >= 0 && playerStyles.TryGetValue(groupOwners[index], out var style))
+                        cosmeticView.Cell(tile.Art, cosmetics.CellsFor(style?.cells), tile.ArtSize, tile.ArtSize);
+                    DrawTokens(tile.Art, game, skin, index, tile.ArtSize);
                 }
-                if (game != null) DrawTokens(tile.Art, game, skin, index, tile.ArtSize);
             }
             RenderCenter();
 
@@ -151,52 +174,76 @@ namespace Perimeter
                 {
                     var cell = definition.Cells[selectedCell];
                     var owner = game == null ? null : Array.Find(game.properties, item => item.position == selectedCell);
+                    var style = groupOwners != null && playerStyles.TryGetValue(groupOwners[selectedCell], out var selection)
+                        ? cosmetics.CellsFor(selection?.cells) : null;
                     content = DrawCellCard(center, centerSize, room, skin, cell, selectedCell, owner,
-                        selectedCell == 0 ? openingCorner : null, () => Select(-1), viewer, busy);
+                        selectedCell == 0 ? openingCorner : null, () => Select(-1), viewer, busy, style);
                     return;
                 }
 
                 var summary = game == null ? $"{room.cellCount} клеток" : game.phase == "finished"
                     ? "Партия завершена" : $"Раунд {game.round}";
                 content = ui.Box(center, "Match summary", 0, 0, centerSize, centerSize);
-                ui.Label(content, summary, 0, centerSize / 2 - 37, centerSize, 38,
-                    24, Hex(palette.accent), FontStyle.Bold, TextAnchor.MiddleCenter);
+                var showDice = game?.lastRoll is { first: >= 1 and <= 6, second: >= 1 and <= 6 };
+                var mid = centerSize / 2;
+                ui.Label(content, summary, 0, mid - (showDice ? 93 : 37), centerSize, 38,
+                    29, Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
+                if (showDice)
+                {
+                    playerStyles.TryGetValue(game.lastRollSeat, out var roller);
+                    cosmeticView.Dice(content, cosmetics.DiceFor(roller?.dice), game.lastRoll.first, game.lastRoll.second,
+                        centerSize / 2, mid - 36, 50);
+                    if (game.lastRollSeat >= 0)
+                        ui.Label(content, PlayerName(room, game.lastRollSeat), 0, mid + 20, centerSize, 25, 13,
+                            Hex(palette.ink), FontStyle.Normal, TextAnchor.MiddleCenter);
+                }
                 var hint = viewer != null && viewer.debt > 0
                     ? $"Ваш долг {Money(viewer.debt)} до конца своего хода в раунде {viewer.debtDueRound}"
                     : "Нажмите на клетку, чтобы открыть карточку. Цены в тыс. $";
-                ui.Label(content, hint, 10, centerSize / 2 + 5, centerSize - 20, 48,
-                    13, Hex(palette.muted), FontStyle.Normal, TextAnchor.MiddleCenter);
+                var details = ui.Surface(content, "Сведения о поле", 12, mid + (showDice ? 51 : 10), centerSize - 24, 42,
+                    Hex(palette.background));
+                InterfaceTheme.Restrict(ui.Label(details, hint, 8, 0, centerSize - 40, 42, 13, Hex(palette.ink),
+                    FontStyle.Normal, TextAnchor.MiddleCenter));
                 if (game != null && room.corner == "jackpot")
-                    ui.Label(content, $"Джекпот {Money(game.jackpot)}", 0, centerSize / 2 + 62, centerSize, 28, 16,
+                    ui.Label(content, $"Джекпот {Money(game.jackpot)}", 0, mid + (showDice ? 96 : 62), centerSize, 28, 16,
                         Hex(palette.accent), FontStyle.Bold, TextAnchor.MiddleCenter);
             }
         }
 
         private RectTransform DrawCellCard(RectTransform center, float size, RoomSnapshot room, BoardSkin skin, BoardCell cell,
-            int index, RoomProperty owner, string cornerName, Action close, RoomMatchPlayer viewer, bool busy)
+            int index, RoomProperty owner, string cornerName, Action close, RoomMatchPlayer viewer, bool busy, CellStyle style)
         {
             var palette = skin.Palette;
             var ink = Hex(palette.ink);
             var muted = Hex(palette.muted);
-            var card = ui.Panel(center, "Cell details", 0, 0, size, size, Hex(palette.panel));
+            var card = ui.Surface(center, "Карточка клетки", 0, 0, size, size, Hex(palette.panel));
             ui.Panel(card, "Cell accent", 0, 0, size, 4, Hex(skin.GroupColor(cell.GroupId)));
             ui.Label(card, $"Клетка {index + 1}", 14, 14, size - 60, 25, 13, muted);
-            var closeButton = ui.Panel(card, "Закрыть карточку", size - 43, 13, 30, 30, Hex(palette.raised));
+            var closeButton = ui.Surface(card, "Закрыть карточку", size - 43, 13, 30, 30, Hex(palette.raised));
             ui.Label(closeButton, "×", 0, 0, 30, 30, 21, ink, FontStyle.Normal, TextAnchor.MiddleCenter);
             ui.Button(closeButton, () => close());
 
-            tiles.DrawArt(card, cell, skin, 14, 47, 98, 60);
-            ui.Label(card, cornerName ?? skin.CellName(cell), 125, 45, size - 139, 73, 21,
-                ink, FontStyle.Bold, TextAnchor.UpperLeft);
-            ui.Panel(card, "Divider", 14, 126, size - 28, 1, Hex(palette.line));
+            const float pictureWidth = 81;
+            var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51, Hex(palette.raised));
+            if (skin.CellImage(cell) == BoardSkin.DefaultCellImage)
+                ui.Label(picture, skin.CellLabel(cell), 0, 4, pictureWidth, 43, 13, ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            else
+                tiles.DrawArt(picture, cell, skin, 2, 2, pictureWidth - 4, 47);
+            if (style != null) cosmeticView.Cell(picture, style, pictureWidth, 51);
+            var name = ui.Label(card, cornerName ?? skin.CellName(cell), 108, 43, size - 122, 59, 20,
+                ink, FontStyle.Bold, TextAnchor.MiddleLeft);
+            name.resizeTextForBestFit = true;
+            name.resizeTextMinSize = 14;
+            name.resizeTextMaxSize = 20;
+            ui.Panel(card, "Разделитель", 14, 108, size - 28, 1, Hex(palette.line));
             if (cell.IsProperty)
             {
                 var half = (size - 44) / 2;
-                Field("Группа", skin.GroupName(cell.GroupId), 14, 136, half);
-                Field("Владелец", owner == null ? "Свободна" : PlayerName(room, owner.seat), 30 + half, 136, half);
-                Field("Цена покупки", Money(cell.Price), 14, 195, half);
+                Field("Группа", skin.GroupName(cell.GroupId), 14, 117, half);
+                Field("Владелец", owner == null ? "Свободна" : PlayerName(room, owner.seat), 30 + half, 117, half);
+                Field("Цена покупки", Money(cell.Price), 14, 166, half);
                 Field(owner?.mortgaged == true ? "В залоге · аренда" : "Аренда", Money(owner?.mortgaged == true ? 0 : cell.Rent),
-                    30 + half, 195, half);
+                    30 + half, 166, half);
                 if (viewer != null && owner?.seat == viewer.seat && room.game.turnSeat == viewer.seat)
                 {
                     var value = Mathf.Max(1, cell.Price / 2);
@@ -209,10 +256,10 @@ namespace Perimeter
             }
             else
             {
-                Field("Тип клетки", cornerName == null ? skin.EffectName(cell.EffectId) : "Угловая клетка", 14, 140, size - 28);
+                Field("Тип клетки", cornerName == null ? skin.EffectName(cell.EffectId) : "Угловая клетка", 14, 122, size - 28);
                 var description = index == 0 ? DescribeCorner(room) : cell.EffectId == "fee"
                     ? "Сбор " + Money(room.economy.boardFee) : skin.CellDescription(cell);
-                ui.Label(card, description, 14, 220, size - 28, size - 232, 15,
+                ui.Label(card, description, 14, 174, size - 28, size - 184, 15,
                     ink, FontStyle.Normal, TextAnchor.UpperLeft);
             }
 
@@ -240,72 +287,83 @@ namespace Perimeter
             var tokenSize = occupants.Length > 5 ? 5f : 7f;
             var columns = Mathf.Max(1, Mathf.FloorToInt((size - 4) / (tokenSize + 1)));
             for (var i = 0; i < occupants.Length; i++)
-                ui.Panel(tile, "Player " + (occupants[i].seat + 1), 2 + i % columns * (tokenSize + 1),
+                ui.Surface(tile, "Фишка " + (occupants[i].seat + 1), 2 + i % columns * (tokenSize + 1),
                     size - tokenSize - 2 - i / columns * (tokenSize + 1), tokenSize, tokenSize, Hex(skin.TokenColor(occupants[i].seat)));
         }
 
         private void DrawGameControls(RectTransform panel, RoomSnapshot room, BoardSkin skin, BoardDefinition board,
-            float left, float width, bool busy, string notice)
+            float left, float width, float height, bool busy, string notice)
         {
             var game = room.game;
             var palette = skin.Palette;
-            var controls = ui.Box(panel, "Turn controls", left, 54, width, 480);
+            var sidebar = ui.Surface(panel, "Ход и участники", left, HeaderHeight, width, height, Hex(palette.center));
+            width -= 30;
+            height -= 25;
+            var controls = ui.Box(sidebar, "Ход", 15, 12, width, height);
+            var ownTurn = game.turnSeat == room.viewerSeat;
             var tied = game.players.Where(player => game.winners.Contains(player.seat))
                 .Select(player => player.team).Distinct().Skip(1).Any();
             var headline = game.phase == "finished"
                 ? (tied ? "Ничья · " : "Победа · ") + string.Join(", ", game.winners.Select(seat => PlayerName(room, seat)))
-                : "Ходит " + PlayerName(room, game.turnSeat);
-            var heading = ui.Label(controls, headline, 0, 0, width, 43, 16, Hex(palette.ink), FontStyle.Bold, TextAnchor.UpperLeft);
-            heading.verticalOverflow = VerticalWrapMode.Truncate;
+                : ownTurn ? "Ваш ход" : "Ходит " + PlayerName(room, game.turnSeat);
+            var headlineCard = ui.Surface(controls, "Текущий ход", 0, 0, width, 57, Hex(ownTurn ? palette.turn : palette.raised));
+            InterfaceTheme.Restrict(ui.Label(headlineCard, headline, 12, 0, width - 24, 57, 22,
+                Hex(ownTurn ? palette.accent : palette.ink), FontStyle.Bold));
 
-            var y = 47f;
+            var y = 65f;
+            var rowHeight = game.players.Length > 8 ? 21f : 25f;
             foreach (var player in game.players)
             {
-                ui.Panel(controls, "Player token", 0, y + 6, 8, 8, Hex(skin.TokenColor(player.seat)));
+                var active = player.seat == game.turnSeat;
+                var row = ui.Surface(controls, "Игрок", 0, y, width, rowHeight - 2, Hex(active ? palette.turn : palette.panel));
+                ui.Surface(row, "Фишка", 8, (rowHeight - 12) / 2, 10, 10, Hex(skin.TokenColor(player.seat)));
                 var caption = player.eliminated ? "выбыл" : Money(player.balance);
                 var won = game.winners.Contains(player.seat);
                 var color = Hex(won ? palette.accent : player.eliminated ? palette.muted : palette.ink);
                 var marker = player.jailed ? " · Тюрьма" : player.debt > 0 ? " · Долг" : "";
-                var name = ui.Label(controls, PlayerName(room, player.seat) + marker, 14, y, width - 99, 21, 13, color,
-                    won ? FontStyle.Bold : FontStyle.Normal);
-                name.verticalOverflow = VerticalWrapMode.Truncate;
-                ui.Label(controls, caption, width - 83, y, 83, 21, 13, color, FontStyle.Normal, TextAnchor.MiddleRight);
-                y += 22;
+                InterfaceTheme.Restrict(ui.Label(row, PlayerName(room, player.seat) + marker, 25, 0, width - 135, rowHeight - 2, 14,
+                    color, won || active ? FontStyle.Bold : FontStyle.Normal));
+                ui.Label(row, caption, width - 105, 0, 97, rowHeight - 2, 13, color, FontStyle.Normal, TextAnchor.MiddleRight);
+                y += rowHeight;
             }
 
-            var status = ui.Label(controls, notice ?? EventText(room, skin, board), 0, y + 12, width, 76, 14,
-                Hex(palette.muted), FontStyle.Normal, TextAnchor.UpperLeft);
-            status.verticalOverflow = VerticalWrapMode.Truncate;
-
             var viewer = Array.Find(game.players, player => player.seat == room.viewerSeat);
-            if (viewer == null || viewer.eliminated || game.phase == "finished") return;
-            if (game.turnSeat == room.viewerSeat)
+            var canPlay = viewer != null && !viewer.eliminated && game.phase != "finished";
+            var actionsY = height - 125;
+            var messageY = y + 8;
+            var messageHeight = Mathf.Clamp((canPlay ? actionsY : height) - messageY - 5, 44, 94);
+            var message = ui.Surface(controls, "События", 0, messageY, width, messageHeight, Hex(palette.background));
+            InterfaceTheme.Restrict(ui.Label(message, notice ?? EventText(room, skin, board), 10, 7, width - 20,
+                Mathf.Max(30, messageHeight - 14), 14, Hex(palette.muted), FontStyle.Normal, TextAnchor.UpperLeft));
+            if (!canPlay) return;
+            if (ownTurn)
             {
+                var alternativeY = actionsY + 42;
                 if (game.phase == "roll")
                 {
                     var title = game.bonusRoll ? "Бросить ещё раз" : "Бросить кубики";
                     if (viewer.jailed) title = viewer.hasReleaseRoll ? "Выйти из тюрьмы" : $"Бросить на дубль · {viewer.jailAttempts + 1}/3";
                     if (viewer.waitingForJailPayment)
-                        MoveButton(controls, room, skin, "Завершить ход", "end", 365, width, !busy);
+                        MoveButton(controls, room, skin, "Завершить ход", "end", actionsY, width, !busy);
                     else
-                        MoveButton(controls, room, skin, title, "roll", 365, width, !busy);
+                        MoveButton(controls, room, skin, title, "roll", actionsY, width, !busy);
                 }
                 if (game.phase == "offer")
                 {
                     var price = board.Cells[viewer.position].Price;
-                    MoveButton(controls, room, skin, "Купить за " + Money(price), "buy", 365, width,
+                    MoveButton(controls, room, skin, "Купить за " + Money(price), "buy", actionsY, width,
                         !busy && viewer.balance >= price && viewer.debt == 0);
-                    MoveButton(controls, room, skin, "Пропустить покупку", "end", 402, width, !busy);
+                    MoveButton(controls, room, skin, "Пропустить покупку", "end", alternativeY, width, !busy, secondary: true);
                 }
-                if (game.phase == "end") MoveButton(controls, room, skin, "Завершить ход", "end", 365, width, !busy);
+                if (game.phase == "end") MoveButton(controls, room, skin, "Завершить ход", "end", actionsY, width, !busy);
                 if (game.phase == "roulette")
                 {
-                    MoveButton(controls, room, skin, "Сыграть · ±" + Money(room.economy.rouletteStake), "roulette-play", 365, width, !busy);
-                    MoveButton(controls, room, skin, "Пропустить рулетку", "roulette-pass", 402, width, !busy);
+                    MoveButton(controls, room, skin, "Сыграть · ±" + Money(room.economy.rouletteStake), "roulette-play", actionsY, width, !busy);
+                    MoveButton(controls, room, skin, "Пропустить рулетку", "roulette-pass", alternativeY, width, !busy, secondary: true);
                 }
             }
 
-            var confirm = ui.Panel(controls, "Forfeit", 0, 447, width, 30, Hex(palette.raised));
+            var confirm = ui.Surface(controls, "Сдаться", 0, height - 32, width, 30, Hex(palette.panel));
             var label = ui.Label(confirm, "Сдаться", 0, 0, width, 30, 13, Hex(palette.muted), FontStyle.Normal, TextAnchor.MiddleCenter);
             var confirmed = false;
             ui.Button(confirm, () =>
@@ -320,10 +378,12 @@ namespace Perimeter
         }
 
         private void MoveButton(RectTransform parent, RoomSnapshot room, BoardSkin skin, string title,
-            string action, float y, float width, bool enabled, int position = 0)
+            string action, float y, float width, bool enabled, int position = 0, bool secondary = false)
         {
-            var button = ui.Panel(parent, title, 0, y, width, 32, Hex(skin.Palette.accent));
-            ui.Label(button, title, 0, 0, width, 32, 14, Hex(skin.Palette.background), FontStyle.Bold, TextAnchor.MiddleCenter);
+            var palette = skin.Palette;
+            var button = ui.Surface(parent, title, 0, y, width, 36, Hex(secondary ? palette.raised : palette.accent));
+            ui.Label(button, title, 0, 0, width, 36, 16, Hex(secondary ? palette.ink : palette.background),
+                FontStyle.Bold, TextAnchor.MiddleCenter);
             ui.Button(button, () => Send(room, action, position)).interactable = enabled;
         }
 

@@ -33,6 +33,9 @@ namespace Perimeter
                 var caption = ui.Label(tile, labelOverride ?? skin.CellLabel(cell), 3, 5, size - 6, size - 13,
                     size < 36 ? 8 : 10, Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
                 caption.verticalOverflow = VerticalWrapMode.Truncate;
+                caption.resizeTextForBestFit = true;
+                caption.resizeTextMinSize = 7;
+                caption.resizeTextMaxSize = size < 36 ? 8 : 10;
             }
             else
                 DrawArt(tile, cell, skin, 2, 2, size - 4, size - 4);

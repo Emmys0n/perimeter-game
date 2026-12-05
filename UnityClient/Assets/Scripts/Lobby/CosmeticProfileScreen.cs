@@ -72,7 +72,7 @@ namespace Perimeter
             lastSize = size;
             var palette = skin.Palette;
             const float width = 866;
-            root = ui.Panel(parent, "Кабинет", (size.x - width) / 2, 106, width, 496, Hex(palette.panel));
+            root = ui.Surface(parent, "Кабинет", (size.x - width) / 2, 99, width, 516, InterfaceTheme.Panel);
             ui.Label(root, "Личный кабинет", 24, 17, 473, 48, 28, Hex(palette.ink), FontStyle.Bold);
             ui.Label(root, login, 24, 65, 600, 31, 17, Hex(palette.muted));
             Button("Назад", width - 142, 25, 118, false, true, () => { Close(); changed(); });
@@ -103,7 +103,7 @@ namespace Perimeter
                 y += 48;
             }
 
-            var sample = ui.Panel(root, "Предпросмотр", 400, 111, 442, 277, Hex(palette.center));
+            var sample = ui.Surface(root, "Предпросмотр", 400, 111, 442, 277, InterfaceTheme.Recess);
             if (cells)
                 DrawCellPreview(sample, catalog.CellsFor(cellDraft));
             else
@@ -171,9 +171,8 @@ namespace Perimeter
 
         private void Button(string title, float x, float y, float width, bool active, bool enabled, Action click)
         {
-            var palette = skin.Palette;
-            var panel = ui.Panel(root, title, x, y, width, 38, Hex(active ? palette.accent : palette.raised));
-            ui.Label(panel, title, 0, 0, width, 38, 15, Hex(active ? palette.background : palette.ink),
+            var panel = ui.Surface(root, title, x, y, width, 38, active ? InterfaceTheme.Amber : InterfaceTheme.Raised);
+            ui.Label(panel, title, 0, 0, width, 38, 15, active ? InterfaceTheme.Background : InterfaceTheme.Ink,
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             ui.Button(panel, () => click()).interactable = enabled;
         }

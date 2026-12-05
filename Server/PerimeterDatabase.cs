@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 using Perimeter.Server.Accounts;
+using Perimeter.Server.Rooms;
 
 namespace Perimeter.Server;
 
@@ -58,6 +59,45 @@ internal sealed class PerimeterDatabase
             CREATE UNIQUE INDEX IF NOT EXISTS current_room_per_account ON room_members(account_id) WHERE active = 1;
             """;
         command.ExecuteNonQuery();
+        MigrateMatchConfigurations(connection);
+    }
+
+    private static void MigrateMatchConfigurations(SqliteConnection connection)
+    {
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA table_info(rooms);";
+        var columns = new HashSet<string>(StringComparer.Ordinal);
+        using (var reader = command.ExecuteReader())
+            while (reader.Read()) columns.Add(reader.GetString(1));
+
+        foreach (var (name, type) in new[] {
+            ("match_layout", "TEXT"), ("match_cells", "INTEGER"), ("ruleset_version", "TEXT"),
+            ("layout_preference", "TEXT NOT NULL DEFAULT 'auto'")
+        })
+        {
+            if (columns.Contains(name)) continue;
+            command.CommandText = $"ALTER TABLE rooms ADD COLUMN {name} {type};";
+            command.ExecuteNonQuery();
+        }
+
+        // Older versions stored started and the roster, so reconstruct their original board selection.
+        command.CommandText = """
+            WITH legacy_matches AS (
+                SELECT code,
+                    mode IN ('pairs-3', 'pairs-4', 'pairs-5', 'triples-2', 'triples-3')
+                    OR (mode = 'free' AND
+                        (SELECT COUNT(*) FROM room_members WHERE room_code = rooms.code) >= 6) AS large
+                FROM rooms WHERE started = 1 AND match_layout IS NULL
+            )
+            UPDATE rooms SET match_layout = CASE WHEN legacy_matches.large THEN 'large' ELSE 'compact' END,
+                match_cells = CASE WHEN legacy_matches.large THEN 48 ELSE 32 END, ruleset_version = $ruleset
+            FROM legacy_matches WHERE rooms.code = legacy_matches.code;
+            """;
+        command.Parameters.AddWithValue("$ruleset", MatchConfiguration.ClassicVersion);
+        command.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     public SqliteConnection Open()

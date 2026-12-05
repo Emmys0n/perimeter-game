@@ -54,13 +54,13 @@ namespace Perimeter
         private Button joinRoom;
         private Text roomError;
 
-        internal void Initialize(LobbyController lobby, RoomController roomController)
+        internal void Initialize(LobbyController lobby, RoomController roomController, IBoardCatalog boards, IBoardSkinCatalog skins)
         {
             Application.runInBackground = true;
             controller = lobby;
             rooms = roomController;
             ui = new PrototypeUi();
-            roomScreen = new RoomScreen(ui, rooms, command => StartCoroutine(rooms.Execute(command)));
+            roomScreen = new RoomScreen(ui, rooms, boards, skins, command => StartCoroutine(rooms.Execute(command)));
 
             var camera = new GameObject("Lobby Camera", typeof(Camera)).GetComponent<Camera>();
             camera.transform.SetParent(transform, false);

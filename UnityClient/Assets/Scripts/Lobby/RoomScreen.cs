@@ -21,18 +21,27 @@ namespace Perimeter
 
         private readonly PrototypeUi ui;
         private readonly RoomController controller;
+        private readonly IBoardCatalog boards;
+        private readonly IBoardSkinCatalog skins;
         private readonly Action<RoomCommand> execute;
         private RectTransform root;
+        private ScrollRect settingsScroll;
         private RoomSnapshot displayed;
         private Vector2 displayedSize;
         private string displayedError;
         private bool displayedBusy;
         private bool displayedDisconnected;
+        private bool showPreview;
+        private bool displayedPreview;
+        private float settingsPosition = 1;
 
-        public RoomScreen(PrototypeUi ui, RoomController controller, Action<RoomCommand> execute)
+        public RoomScreen(PrototypeUi ui, RoomController controller, IBoardCatalog boards, IBoardSkinCatalog skins,
+            Action<RoomCommand> execute)
         {
             this.ui = ui;
             this.controller = controller;
+            this.boards = boards;
+            this.skins = skins;
             this.execute = execute;
         }
 
@@ -40,8 +49,17 @@ namespace Perimeter
         {
             var room = controller.Current;
             if (root != null && displayed == room && displayedSize == size && displayedBusy == controller.Busy
-                && displayedError == controller.Error && displayedDisconnected == controller.Disconnected)
+                && displayedError == controller.Error && displayedDisconnected == controller.Disconnected
+                && displayedPreview == showPreview)
                 return;
+
+            if (displayed?.code != room.code)
+            {
+                showPreview = false;
+                settingsPosition = 1;
+            }
+            else if (settingsScroll != null)
+                settingsPosition = settingsScroll.verticalNormalizedPosition;
 
             Hide();
             displayed = room;
@@ -49,12 +67,16 @@ namespace Perimeter
             displayedBusy = controller.Busy;
             displayedError = controller.Error;
             displayedDisconnected = controller.Disconnected;
+            displayedPreview = showPreview;
 
             root = ui.Panel(canvas, "Room screen", 0, 0, size.x, size.y, Background);
-            var mode = room.modes.First(option => option.id == room.mode);
+            var mode = room.modes.FirstOrDefault(option => option.id == room.mode);
             DrawHeader(room, size);
             DrawSettings(room, mode);
-            DrawParticipants(room, mode, size.x - 413);
+            if (showPreview)
+                DrawPreview(room, size.x - 413);
+            else if (mode != null)
+                DrawParticipants(room, mode, size.x - 413);
         }
 
         public void Hide()
@@ -63,6 +85,7 @@ namespace Perimeter
             root.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(root.gameObject);
             root = null;
+            settingsScroll = null;
         }
 
         private void DrawHeader(RoomSnapshot room, Vector2 size)
@@ -89,45 +112,74 @@ namespace Perimeter
         {
             var panel = ui.Panel(root, "Room settings", 24, 139, 350, 554, Panel);
             ui.Label(panel, "Настройки партии", 16, 13, 318, 30, 22, Ink, FontStyle.Bold);
-            if (!room.viewerIsHost || room.started)
+            if (room.viewerIsHost && !room.started)
+                DrawEditableSettings(panel, room);
+            else
             {
-                Detail(panel, "Режим", mode.name + "  ·  " + mode.notation, 65);
-                Detail(panel, "Тема поля", room.themes.First(choice => choice.id == room.theme).name, 139);
-                Detail(panel, "Нижний правый угол", room.corners.First(choice => choice.id == room.corner).name, 213);
+                Detail(panel, "Режим", mode == null ? room.mode : mode.name + "  ·  " + mode.notation, 65);
+                Detail(panel, "Скин поля", skins.Get(room.theme).Name, 139);
+                Detail(panel, "Нижний правый угол", ChoiceName(room.corners, room.corner, room.corner), 213);
                 Detail(panel, "Размер поля", FieldLabel(room), 287);
-                return;
             }
 
-            ui.Label(panel, "Режим", 16, 49, 318, 21, 13, Muted);
-            for (var index = 0; index < room.modes.Length; index++)
+            ActionButton(panel, showPreview ? "Показать участников" : "Посмотреть поле", 16, 501, 318, 36,
+                Raised, Ink, true, () =>
+                {
+                    showPreview = !showPreview;
+                    Render((RectTransform)root.parent, displayedSize);
+                });
+        }
+
+        private void DrawEditableSettings(RectTransform panel, RoomSnapshot room)
+        {
+            const float viewportHeight = 438;
+            var viewport = ui.Panel(panel, "Settings viewport", 16, 50, 318, viewportHeight, Panel);
+            viewport.GetComponent<Image>().raycastTarget = true;
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var content = ui.Box(viewport, "Settings choices", 0, 0, 318, viewportHeight);
+            ui.Label(content, "Режим", 0, 0, 318, 21, 13, Muted);
+            var y = 23f;
+            foreach (var option in room.modes)
             {
-                var option = room.modes[index];
                 var active = option.id == room.mode;
-                var row = ui.Panel(panel, option.id, 16, 72 + index * 31, 318, 27, active ? Amber : Raised);
+                var row = ui.Panel(content, option.id, 0, y, 318, 27, active ? Amber : Raised);
                 var text = active ? Background : Ink;
                 ui.Label(row, option.name, 9, 0, 195, 27, 13, text, FontStyle.Bold);
                 ui.Label(row, option.notation, 202, 0, 107, 27, 13, text, FontStyle.Normal, TextAnchor.MiddleRight);
                 ui.Button(row, () => execute(new RoomCommand(RoomAction.Settings, room.code) { mode = option.id })).interactable = !controller.Busy;
+                y += 31;
             }
 
-            ui.Label(panel, "Тема поля", 16, 297, 318, 23, 13, Muted);
-            for (var index = 0; index < room.themes.Length; index++)
+            y = DrawChoices(content, "Размер поля", room.layouts, room.layoutPreference, y, id =>
+                execute(new RoomCommand(RoomAction.Settings, room.code) { layoutPreference = id }));
+            y = DrawChoices(content, "Скин поля", room.themes, room.theme, y, id =>
+                execute(new RoomCommand(RoomAction.Settings, room.code) { theme = id }));
+            y = DrawChoices(content, "Нижний правый угол", room.corners, room.corner, y, id =>
+                execute(new RoomCommand(RoomAction.Settings, room.code) { corner = id }));
+            ui.Label(content, FieldLabel(room), 0, y + 4, 318, 29, 15, Mint, FontStyle.Bold);
+            content.sizeDelta = new Vector2(318, Mathf.Max(viewportHeight, y + 36));
+
+            settingsScroll = viewport.gameObject.AddComponent<ScrollRect>();
+            settingsScroll.viewport = viewport;
+            settingsScroll.content = content;
+            settingsScroll.horizontal = false;
+            settingsScroll.movementType = ScrollRect.MovementType.Clamped;
+            settingsScroll.scrollSensitivity = 34;
+            settingsScroll.verticalNormalizedPosition = Mathf.Clamp01(settingsPosition);
+        }
+
+        private float DrawChoices(RectTransform panel, string title, RoomChoice[] choices, string selected, float y, Action<string> select)
+        {
+            if (choices == null || choices.Length == 0) return y;
+            ui.Label(panel, title, 0, y + 6, 318, 23, 13, Muted);
+            for (var index = 0; index < choices.Length; index++)
             {
-                var option = room.themes[index];
-                Option(panel, option, room.theme, 16 + index * 162, 323,
-                    () => execute(new RoomCommand(RoomAction.Settings, room.code) { theme = option.id }));
+                var option = choices[index];
+                var active = option.id == selected;
+                ActionButton(panel, option.name, index % 2 * 162, y + 32 + index / 2 * 36, 156, 31, active ? Amber : Raised,
+                    active ? Background : Ink, !controller.Busy, () => select(option.id));
             }
-
-            ui.Label(panel, "Нижний правый угол", 16, 368, 318, 23, 13, Muted);
-            for (var index = 0; index < room.corners.Length; index++)
-            {
-                var option = room.corners[index];
-                Option(panel, option, room.corner, 16 + index % 2 * 162, 394 + index / 2 * 36,
-                    () => execute(new RoomCommand(RoomAction.Settings, room.code) { corner = option.id }));
-            }
-
-            ui.Panel(panel, "Divider", 16, 481, 318, 1, Line);
-            ui.Label(panel, FieldLabel(room), 16, 495, 318, 36, 17, Mint, FontStyle.Bold);
+            return y + 32 + (choices.Length + 1) / 2 * 36;
         }
 
         private void Detail(RectTransform panel, string label, string value, float y)
@@ -137,12 +189,43 @@ namespace Perimeter
             ui.Panel(panel, "Divider", 16, y + 64, 318, 1, Line);
         }
 
-        private void Option(RectTransform panel, RoomChoice option, string selected, float x, float y, Action click)
+        private void DrawPreview(RoomSnapshot room, float width)
         {
-            var active = option.id == selected;
-            ActionButton(panel, option.name, x, y, 156, 31, active ? Amber : Raised,
-                active ? Background : Ink, !controller.Busy, click);
+            var skin = skins.Get(room.theme);
+            var palette = skin.Palette;
+            var panel = ui.Panel(root, "Board preview", 389, 139, width, 554, Hex(palette.panel));
+            ui.Label(panel, "Предпросмотр поля · " + skin.Name, 18, 12, width - 36, 34, 20, Hex(palette.ink), FontStyle.Bold);
+            var ruleset = string.IsNullOrEmpty(room.rulesetVersion) ? BoardDefinition.ClassicRuleset : room.rulesetVersion;
+            if (ruleset != BoardDefinition.ClassicRuleset || (room.layout != "compact" && room.layout != "large"))
+            {
+                ui.Label(panel, "Для этого поля нужна другая версия игры.", 18, 50, width - 36, 34, 16, Hex(palette.muted));
+                return;
+            }
+
+            var definition = boards.Load(room.layout == "large" ? BoardLayout.Large : BoardLayout.Compact, ruleset);
+            const float boardSize = 480;
+            var board = ui.Panel(panel, "Board", (width - boardSize) / 2, 54, boardSize, boardSize, Hex(palette.center));
+            var step = boardSize / definition.SideLength;
+            var openingCorner = room.corner == "park" ? null : ChoiceName(room.corners, room.corner, room.corner);
+            for (var index = 0; index < definition.Cells.Count; index++)
+            {
+                var cell = definition.Cells[index];
+                var position = definition.GridPosition(index);
+                var tile = ui.Panel(board, skin.CellName(cell), position.X * step + 1, position.Y * step + 1,
+                    step - 2, step - 2, Hex(cell.IsProperty ? palette.raised : palette.special));
+                ui.Panel(tile, "Group color", 0, 0, step - 2, 3, Hex(skin.GroupColor(cell.GroupId)));
+                var label = index == 0 && openingCorner != null ? openingCorner : skin.CellLabel(cell);
+                var text = ui.Label(tile, label, 0, 4, step - 2, step - 6, definition.SideLength > 9 ? 8 : 10,
+                    Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
+                text.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+
+            ui.Label(board, FieldLabel(room), step, boardSize / 2 - 20, boardSize - 2 * step, 40,
+                24, Hex(palette.accent), FontStyle.Bold, TextAnchor.MiddleCenter);
         }
+
+        private static string ChoiceName(RoomChoice[] choices, string id, string fallback) =>
+            choices?.FirstOrDefault(choice => choice.id == id)?.name ?? fallback;
 
         private void DrawParticipants(RoomSnapshot room, RoomModeOption mode, float width)
         {

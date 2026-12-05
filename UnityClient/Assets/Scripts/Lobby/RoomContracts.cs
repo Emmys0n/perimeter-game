@@ -25,6 +25,7 @@ namespace Perimeter
         public string mode;
         public string theme;
         public string corner;
+        public string layoutPreference;
         public int seat;
         public bool ready;
     }
@@ -44,6 +45,8 @@ namespace Perimeter
         public int revision;
         public string layout;
         public int cellCount;
+        public string rulesetVersion;
+        public string layoutPreference;
         public int activeCount;
         public bool viewerIsHost;
         public int viewerSeat;
@@ -53,6 +56,7 @@ namespace Perimeter
         public RoomModeOption[] modes;
         public RoomChoice[] themes;
         public RoomChoice[] corners;
+        public RoomChoice[] layouts;
     }
 
     [Serializable]

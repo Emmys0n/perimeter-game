@@ -12,44 +12,42 @@ namespace Perimeter
 
     internal interface IBoardCatalog
     {
-        BoardDefinition Load(BoardLayout layout);
+        BoardDefinition Load(BoardLayout layout, string rulesetVersion = BoardDefinition.ClassicRuleset);
     }
 
     internal sealed class BoardDefinition
     {
-        private readonly Dictionary<string, PropertyGroup> groupsById = new(StringComparer.Ordinal);
+        public const string ClassicRuleset = "classic-v1";
 
-        public BoardDefinition(string title, string theme, int sideLength,
-            IEnumerable<PropertyGroup> groups, IEnumerable<BoardCell> cells)
+        public BoardDefinition(int sideLength, IEnumerable<string> groups, IEnumerable<BoardCell> cells)
         {
-            Title = title;
-            Theme = theme;
             SideLength = sideLength;
             Cells = Array.AsReadOnly(cells.ToArray());
 
             if (sideLength < 3 || Cells.Count != ((long)sideLength - 1) * 4)
                 throw new ArgumentException("Cell count does not match the board perimeter.", nameof(cells));
 
+            var groupIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var group in groups)
             {
-                if (string.IsNullOrWhiteSpace(group.Id) || !groupsById.TryAdd(group.Id, group))
-                    throw new ArgumentException($"Missing or duplicate group ID '{group.Id}'.", nameof(groups));
+                if (string.IsNullOrWhiteSpace(group) || !groupIds.Add(group))
+                    throw new ArgumentException($"Missing or duplicate group ID '{group}'.", nameof(groups));
             }
 
+            var cellIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var cell in Cells)
             {
-                if (string.IsNullOrWhiteSpace(cell.Name) || string.IsNullOrWhiteSpace(cell.Label)
-                    || (cell.IsProperty && (!groupsById.ContainsKey(cell.GroupId) || cell.Price <= 0 || cell.Rent < 0)))
-                    throw new ArgumentException($"Invalid cell '{cell.Name}'.", nameof(cells));
+                if (string.IsNullOrWhiteSpace(cell.Id) || !cellIds.Add(cell.Id))
+                    throw new ArgumentException($"Missing or duplicate cell ID '{cell.Id}'.", nameof(cells));
+                if (cell.IsProperty
+                    ? !groupIds.Contains(cell.GroupId) || cell.Price <= 0 || cell.Rent < 0 || !string.IsNullOrEmpty(cell.EffectId)
+                    : string.IsNullOrWhiteSpace(cell.EffectId) || cell.Price != 0 || cell.Rent != 0)
+                    throw new ArgumentException($"Invalid rules for cell '{cell.Id}'.", nameof(cells));
             }
         }
 
-        public string Title { get; }
-        public string Theme { get; }
         public int SideLength { get; }
         public IReadOnlyList<BoardCell> Cells { get; }
-
-        public PropertyGroup GetGroup(BoardCell cell) => cell.IsProperty ? groupsById[cell.GroupId] : null;
 
         public (int X, int Y) GridPosition(int index)
         {
@@ -64,40 +62,22 @@ namespace Perimeter
         }
     }
 
-    internal sealed class PropertyGroup
-    {
-        public PropertyGroup(string id, string name, string color)
-        {
-            Id = id;
-            Name = name;
-            Color = color;
-        }
-
-        public string Id { get; }
-        public string Name { get; }
-        public string Color { get; }
-    }
-
     internal sealed class BoardCell
     {
-        public BoardCell(string name, string label, string groupId, int price, int rent, string effect, string description)
+        public BoardCell(string id, string groupId, int price, int rent, string effectId)
         {
-            Name = name;
-            Label = label;
+            Id = id;
             GroupId = groupId;
             Price = price;
             Rent = rent;
-            Effect = effect;
-            Description = description;
+            EffectId = effectId;
         }
 
-        public string Name { get; }
-        public string Label { get; }
+        public string Id { get; }
         public string GroupId { get; }
         public int Price { get; }
         public int Rent { get; }
-        public string Effect { get; }
-        public string Description { get; }
+        public string EffectId { get; }
         public bool IsProperty => !string.IsNullOrEmpty(GroupId);
     }
 }

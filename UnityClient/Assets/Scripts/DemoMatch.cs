@@ -8,9 +8,6 @@ namespace Perimeter
         private static readonly string[] Names =
             { "Ирина", "Марк", "Лена", "Никита", "София", "Илья", "Ада", "Лев", "Нина", "Макс" };
 
-        private static readonly string[] Colors =
-            { "#F7CC70", "#72D8BE", "#EAA28D", "#9BB7F0", "#CEACE6", "#ADD587", "#F1A6CA", "#86CADB", "#D9BE9A", "#C5C5F3" };
-
         private static readonly string[] Teams = { "Север", "Восток", "Юг", "Запад", "Центр" };
         private static readonly int[] Balances = { 1450, 1620, 1280, 1540, 1370, 1190, 1810, 1460, 1320, 1670 };
         private static readonly int[] CompactPositions = { 1, 1, 11, 26 };
@@ -24,7 +21,7 @@ namespace Perimeter
             var players = new DemoPlayer[positions.Length];
 
             for (var i = 0; i < players.Length; i++)
-                players[i] = new DemoPlayer(i + 1, Names[i], Colors[i], Balances[i], positions[i], Teams[i / 2]);
+                players[i] = new DemoPlayer(i + 1, Names[i], Balances[i], positions[i], Teams[i / 2]);
 
             Players = Array.AsReadOnly(players);
         }
@@ -45,11 +42,10 @@ namespace Perimeter
 
     internal sealed class DemoPlayer
     {
-        public DemoPlayer(int number, string name, string color, int balance, int position, string team)
+        public DemoPlayer(int number, string name, int balance, int position, string team)
         {
             Number = number;
             Name = name;
-            Color = color;
             Balance = balance;
             Position = position;
             Team = team;
@@ -57,7 +53,6 @@ namespace Perimeter
 
         public int Number { get; }
         public string Name { get; }
-        public string Color { get; }
         public int Balance { get; }
         public int Position { get; }
         public string Team { get; }

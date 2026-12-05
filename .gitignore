@@ -1,4 +1,7 @@
 .DS_Store
+.env
+.env.*
+!.env.example
 /UnityClient/[Ll]ibrary/
 /UnityClient/[Tt]emp/
 /UnityClient/[Oo]bj/

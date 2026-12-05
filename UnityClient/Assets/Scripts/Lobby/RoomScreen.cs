@@ -50,13 +50,13 @@ namespace Perimeter
         private string rouletteStakeDraft;
 
         public RoomScreen(PrototypeUi ui, RoomController controller, IBoardCatalog boards, IBoardSkinCatalog skins,
-            Action<RoomCommand> execute)
+            IMatchCosmeticCatalog cosmetics, Action<RoomCommand> execute)
         {
             this.ui = ui;
             this.controller = controller;
             this.skins = skins;
             this.execute = execute;
-            matchBoard = new RoomMatchBoard(ui, boards, skins, execute);
+            matchBoard = new RoomMatchBoard(ui, boards, skins, cosmetics, execute);
         }
 
         public void Render(RectTransform canvas, Vector2 size)

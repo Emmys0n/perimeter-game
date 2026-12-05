@@ -24,6 +24,8 @@ namespace Perimeter
         private LobbyController controller;
         private RoomController rooms;
         private RoomScreen roomScreen;
+        private CosmeticProfileScreen profileScreen;
+        private RectTransform directory;
         private PrototypeUi ui;
         private RectTransform canvas;
         private RectTransform pageRoot;
@@ -54,13 +56,15 @@ namespace Perimeter
         private Button joinRoom;
         private Text roomError;
 
-        internal void Initialize(LobbyController lobby, RoomController roomController, IBoardCatalog boards, IBoardSkinCatalog skins)
+        internal void Initialize(LobbyController lobby, RoomController roomController, IBoardCatalog boards, IBoardSkinCatalog skins,
+            IPlayerCosmeticsApi cosmeticsApi, IMatchCosmeticCatalog cosmetics)
         {
             Application.runInBackground = true;
             controller = lobby;
             rooms = roomController;
             ui = new PrototypeUi();
-            roomScreen = new RoomScreen(ui, rooms, boards, skins, command => StartCoroutine(rooms.Execute(command)));
+            roomScreen = new RoomScreen(ui, rooms, boards, skins, cosmetics, command => StartCoroutine(rooms.Execute(command)));
+            profileScreen = new CosmeticProfileScreen(ui, cosmeticsApi, cosmetics, boards, skins, routine => StartCoroutine(routine), Render);
 
             var camera = new GameObject("Lobby Camera", typeof(Camera)).GetComponent<Camera>();
             camera.transform.SetParent(transform, false);
@@ -163,8 +167,14 @@ namespace Perimeter
             else
                 roomScreen.Hide();
 
+            if (profileScreen.Visible && (showRoom || renderedPage != LobbyPage.Online)) profileScreen.Close();
             if (renderedPage == LobbyPage.Guest) UpdateForm();
-            if (renderedPage == LobbyPage.Online) UpdateDirectory();
+            if (renderedPage == LobbyPage.Online)
+            {
+                directory.gameObject.SetActive(!profileScreen.Visible);
+                if (profileScreen.Visible) profileScreen.Render(pageRoot, size);
+                UpdateDirectory();
+            }
         }
 
         private void DrawHeader()
@@ -178,7 +188,10 @@ namespace Perimeter
             ui.Label(header, "Экономическая настольная игра", 73, 40, 250, 15, 12, Muted);
             if (renderedPage != LobbyPage.Online) return;
 
-            ui.Label(header, controller.Login, size.x - 410, 16, 270, 36, 16, Ink, FontStyle.Bold, TextAnchor.MiddleRight);
+            ui.Label(header, controller.Login, size.x - 554, 16, 266, 36, 16, Ink, FontStyle.Bold, TextAnchor.MiddleRight);
+            var account = ui.Panel(header, "Кабинет", size.x - 272, 16, 132, 36, Raised);
+            ui.Label(account, "Кабинет", 0, 0, 132, 36, 14, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            ui.Button(account, () => profileScreen.Open(controller.Login));
             var exit = ui.Panel(header, "Выйти", size.x - 124, 16, 98, 36, Raised);
             logoutText = ui.Label(exit, "Выйти", 0, 0, 98, 36, 14, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             logout = ui.Button(exit, () => StartCoroutine(controller.Logout()));
@@ -247,6 +260,7 @@ namespace Perimeter
             const float panelWidth = 866;
             var height = Mathf.Min(556, size.y - 138);
             var panel = ui.Panel(pageRoot, "Online directory", (size.x - panelWidth) / 2, 106, panelWidth, height, Panel);
+            directory = panel;
             ui.Label(panel, "Игроки онлайн", 24, 16, 530, 46, 31, Ink, FontStyle.Bold);
             count = ui.Label(panel, "", 629, 22, 212, 32, 17, Mint, FontStyle.Bold, TextAnchor.MiddleRight);
             DrawRoomActions(panel);

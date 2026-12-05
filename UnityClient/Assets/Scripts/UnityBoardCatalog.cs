@@ -11,7 +11,8 @@ namespace Perimeter
 
         public BoardDefinition Load(BoardLayout layout, string rulesetVersion = BoardDefinition.ClassicRuleset)
         {
-            if (rulesetVersion != BoardDefinition.ClassicRuleset)
+            var expectedVersion = layout == BoardLayout.Perimeter ? BoardDefinition.PerimeterRuleset : BoardDefinition.ClassicRuleset;
+            if (rulesetVersion != expectedVersion)
                 throw new NotSupportedException($"Unsupported board ruleset: {rulesetVersion}");
             if (boards.TryGetValue(layout, out var board)) return board;
 
@@ -19,6 +20,7 @@ namespace Perimeter
             {
                 BoardLayout.Compact => "BoardCompact",
                 BoardLayout.Large => "BoardLarge",
+                BoardLayout.Perimeter => "BoardPerimeter",
                 _ => throw new ArgumentOutOfRangeException(nameof(layout))
             };
 
@@ -32,7 +34,7 @@ namespace Perimeter
 
             try
             {
-                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell));
+                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell), config.clockwiseFromTopLeft);
                 boards.Add(layout, board);
                 return board;
             }
@@ -47,7 +49,7 @@ namespace Perimeter
             if (cell == null)
                 throw new ArgumentException("A cell is missing.");
 
-            return new BoardCell(cell.id, cell.group, cell.price, cell.rent, cell.effectId);
+            return new BoardCell(cell.id, cell.group, cell.price, cell.rent, cell.effectId, cell.branchCost, cell.branchRents);
         }
 
         // Unity fills the fields of these JSON records directly.
@@ -56,6 +58,7 @@ namespace Perimeter
         private sealed class BoardConfig
         {
             public int sideLength;
+            public bool clockwiseFromTopLeft;
             public string[] groups;
             public CellConfig[] cells;
         }
@@ -67,6 +70,8 @@ namespace Perimeter
             public string group;
             public int price;
             public int rent;
+            public int branchCost;
+            public int[] branchRents;
             public string effectId;
         }
 #pragma warning restore CS0649

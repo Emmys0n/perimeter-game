@@ -7,7 +7,8 @@ namespace Perimeter
     internal enum BoardLayout
     {
         Compact,
-        Large
+        Large,
+        Perimeter
     }
 
     internal interface IBoardCatalog
@@ -18,10 +19,12 @@ namespace Perimeter
     internal sealed class BoardDefinition
     {
         public const string ClassicRuleset = "classic-v1";
+        public const string PerimeterRuleset = "perimeter-v2";
 
-        public BoardDefinition(int sideLength, IEnumerable<string> groups, IEnumerable<BoardCell> cells)
+        public BoardDefinition(int sideLength, IEnumerable<string> groups, IEnumerable<BoardCell> cells, bool clockwiseFromTopLeft = false)
         {
             SideLength = sideLength;
+            ClockwiseFromTopLeft = clockwiseFromTopLeft;
             Cells = Array.AsReadOnly(cells.ToArray());
 
             if (sideLength < 3 || Cells.Count != ((long)sideLength - 1) * 4)
@@ -47,6 +50,7 @@ namespace Perimeter
         }
 
         public int SideLength { get; }
+        public bool ClockwiseFromTopLeft { get; }
         public IReadOnlyList<BoardCell> Cells { get; }
 
         public (int X, int Y) GridPosition(int index)
@@ -55,6 +59,13 @@ namespace Perimeter
                 throw new ArgumentOutOfRangeException(nameof(index));
 
             var edge = SideLength - 1;
+            if (ClockwiseFromTopLeft)
+            {
+                if (index < edge) return (index, 0);
+                if (index < edge * 2) return (edge, index - edge);
+                if (index < edge * 3) return (edge * 3 - index, edge);
+                return (0, edge * 4 - index);
+            }
             if (index < edge) return (edge - index, edge);
             if (index < edge * 2) return (0, edge * 2 - index);
             if (index < edge * 3) return (index - edge * 2, 0);
@@ -64,13 +75,17 @@ namespace Perimeter
 
     internal sealed class BoardCell
     {
-        public BoardCell(string id, string groupId, int price, int rent, string effectId)
+        private readonly int[] branchRents;
+
+        public BoardCell(string id, string groupId, int price, int rent, string effectId, int branchCost = 0, int[] branchRents = null)
         {
             Id = id;
             GroupId = groupId;
             Price = price;
             Rent = rent;
             EffectId = effectId;
+            BranchCost = branchCost;
+            this.branchRents = branchRents;
         }
 
         public string Id { get; }
@@ -78,6 +93,10 @@ namespace Perimeter
         public int Price { get; }
         public int Rent { get; }
         public string EffectId { get; }
+        public int BranchCost { get; }
+        public int BranchLimit => branchRents?.Length ?? 0;
+        public int RentAtLevel(int level) => level > 0 && level <= BranchLimit ? branchRents[level - 1] : Rent;
+        public int ValueAtLevel(int level) => Price + BranchCost * level;
         public bool IsProperty => !string.IsNullOrEmpty(GroupId);
     }
 }

@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 
 namespace Perimeter
 {
-    internal sealed class UnityLobbyApi : IAccountApi, IPresenceApi, IRoomApi
+    internal sealed class UnityLobbyApi : IAccountApi, IPresenceApi, IRoomApi, IPlayerCosmeticsApi
     {
         private readonly Uri origin;
 
@@ -30,6 +30,12 @@ namespace Perimeter
 
         public IEnumerator Heartbeat(Action<ApiReply<PresenceData>> completed) =>
             Send("/api/presence/heartbeat", UnityWebRequest.kHttpVerbPOST, null, completed);
+
+        public IEnumerator ReadCosmetics(Action<ApiReply<CosmeticProfile>> completed) =>
+            Send("/api/cosmetics", UnityWebRequest.kHttpVerbGET, null, completed);
+
+        public IEnumerator SaveCosmetics(CosmeticSelection selection, Action<ApiReply<CosmeticProfile>> completed) =>
+            Send("/api/cosmetics", UnityWebRequest.kHttpVerbPOST, JsonUtility.ToJson(selection), completed);
 
         public IEnumerator Current(Action<ApiReply<RoomData>> completed) =>
             Send("/api/rooms/current", UnityWebRequest.kHttpVerbGET, null, completed);

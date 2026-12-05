@@ -7,19 +7,20 @@ namespace Perimeter
 {
     internal sealed class UnityBoardCatalog : IBoardCatalog
     {
-        private readonly Dictionary<BoardLayout, BoardDefinition> boards = new();
+        private readonly Dictionary<(BoardLayout Layout, string Version), BoardDefinition> boards = new();
 
         public BoardDefinition Load(BoardLayout layout, string rulesetVersion = BoardDefinition.ClassicRuleset)
         {
-            if (rulesetVersion != BoardDefinition.ClassicRuleset)
-                throw new NotSupportedException($"Unsupported board ruleset: {rulesetVersion}");
-            if (boards.TryGetValue(layout, out var board)) return board;
+            var key = (layout, rulesetVersion);
+            if (boards.TryGetValue(key, out var board)) return board;
 
-            var resource = layout switch
+            var resource = key switch
             {
-                BoardLayout.Compact => "BoardCompact",
-                BoardLayout.Large => "BoardLarge",
-                _ => throw new ArgumentOutOfRangeException(nameof(layout))
+                (BoardLayout.Compact, BoardDefinition.ClassicRuleset) => "BoardCompact",
+                (BoardLayout.Large, BoardDefinition.ClassicRuleset) => "BoardLarge",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterLegacyRuleset) => "BoardPerimeter",
+                (BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset) => "BoardPerimeterEvents",
+                _ => throw new NotSupportedException($"Unsupported board ruleset: {layout}/{rulesetVersion}")
             };
 
             var asset = Resources.Load<TextAsset>(resource);
@@ -32,8 +33,8 @@ namespace Perimeter
 
             try
             {
-                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell));
-                boards.Add(layout, board);
+                board = new BoardDefinition(config.sideLength, config.groups, config.cells.Select(ReadCell), config.clockwiseFromTopLeft);
+                boards.Add(key, board);
                 return board;
             }
             catch (ArgumentException exception)
@@ -47,7 +48,7 @@ namespace Perimeter
             if (cell == null)
                 throw new ArgumentException("A cell is missing.");
 
-            return new BoardCell(cell.id, cell.group, cell.price, cell.rent, cell.effectId);
+            return new BoardCell(cell.id, cell.group, cell.price, cell.rent, cell.effectId, cell.branchCost, cell.branchRents);
         }
 
         // Unity fills the fields of these JSON records directly.
@@ -56,6 +57,7 @@ namespace Perimeter
         private sealed class BoardConfig
         {
             public int sideLength;
+            public bool clockwiseFromTopLeft;
             public string[] groups;
             public CellConfig[] cells;
         }
@@ -67,6 +69,8 @@ namespace Perimeter
             public string group;
             public int price;
             public int rent;
+            public int branchCost;
+            public int[] branchRents;
             public string effectId;
         }
 #pragma warning restore CS0649

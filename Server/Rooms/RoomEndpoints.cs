@@ -45,7 +45,7 @@ internal static class RoomEndpoints
                     "roll" => MatchAction.Roll, "buy" => MatchAction.Buy, "end" => MatchAction.End,
                     "forfeit" => MatchAction.Forfeit, "mortgage" => MatchAction.Mortgage,
                     "redeem" => MatchAction.Redeem, "roulette-play" => MatchAction.RoulettePlay,
-                    "roulette-pass" => MatchAction.RoulettePass, _ => (MatchAction?)null
+                    "roulette-pass" => MatchAction.RoulettePass, "improve" => MatchAction.Improve, _ => (MatchAction?)null
                 };
                 return action.HasValue && request.ExpectedRevision is int revision
                     ? store.Apply(account, request.Code, room => room.Play(account.Id, revision, action.Value, boards,

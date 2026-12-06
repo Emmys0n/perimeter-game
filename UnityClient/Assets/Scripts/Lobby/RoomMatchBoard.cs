@@ -267,7 +267,7 @@ namespace Perimeter
                 Field("Тип клетки", cornerName == null ? skin.EffectName(cell.EffectId) : "Угловая клетка", 14, 122, size - 28);
                 var description = cell.EffectId switch
                 {
-                    "start" => $"За полный круг начисляется {Money(room.economy.lapBonus)}.",
+                    "start" => DescribeStartIncome(room),
                     "fee" or "diamond" => "Сбор " + Money(cell.Fee > 0 ? cell.Fee : room.economy.boardFee),
                     "penalty" when standard => "Верхняя половина — отдых для посетителей. Нижняя — тюрьма для задержанных.",
                     "event" when room.rulesetVersion is BoardDefinition.PerimeterRuleset or BoardDefinition.PerimeterReleaseRuleset or
@@ -367,6 +367,14 @@ namespace Perimeter
         }
 
         private static string Thousands(int value) => Money(value);
+
+        private static string DescribeStartIncome(RoomSnapshot room)
+        {
+            var lapIncome = room.economy.lapBonus;
+            return room.exactStartBonus > 0
+                ? $"За проход мимо «Старта» начисляется {Money(lapIncome)}. За точную остановку после круга — {Money(lapIncome + room.exactStartBonus)}."
+                : $"За полный круг начисляется {Money(lapIncome)}.";
+        }
 
         internal static string PlayerName(RoomSnapshot room, int seat) =>
             Array.Find(room.players, player => player.seat == seat)?.login ?? $"Игрок {seat + 1}";

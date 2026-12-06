@@ -5,6 +5,7 @@ internal sealed record MatchOptions(int StartingCash, int LapBonus, int RoundLim
 {
     public const int JailAttemptLimit = 3;
     public const int MinimumDebtGraceRounds = 5;
+    public const int ExactStartBonus = 1000;
     public static MatchOptions Default { get; } = new(1500, 200, 0);
     public static MatchOptions MarketDefault { get; } = Default with { StartingCash = 16000, LapBonus = 2000, BoardFee = 2000 };
 

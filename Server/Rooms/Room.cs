@@ -234,7 +234,8 @@ internal sealed class Room
                 }).ToArray(), Game.Winners, Game.RecentEvents ?? [], Game.Doubles > 0 && Game.Phase == MatchPhase.Roll,
                 Game.Jackpot, (Game.Trades ?? []).Where(trade => viewer.Seat is { } seat && trade.Involves(seat)).ToArray(),
                 Game.LastRollSeat, Game.StartedAt, Game.FinishedAt, Game.RollNumber, Game.AfterJailMove, Game.Auction,
-                Game.PaymentDue?.Amount ?? 0, Game.PaymentDue?.Title, Game.PendingEvent));
+                Game.PaymentDue?.Amount ?? 0, Game.PaymentDue?.Title, Game.PendingEvent),
+            configuration.MarketRules ? MatchOptions.ExactStartBonus : 0);
     }
 
     private string? StartBlocker()
@@ -264,7 +265,7 @@ internal sealed record RoomSnapshot(string Code, string Mode, string Theme, stri
     string Layout, int CellCount, string RulesetVersion, string LayoutPreference, int ActiveCount,
     bool ViewerIsHost, int ViewerSeat, bool ViewerReady, string? StartBlocker, RoomPlayer[] Players, IReadOnlyList<RoomMode> Modes,
     IReadOnlyList<RoomChoice> Themes, IReadOnlyList<RoomChoice> Corners, IReadOnlyList<RoomChoice> Layouts,
-    MatchOptions Economy, RoomGameSnapshot? Game);
+    MatchOptions Economy, RoomGameSnapshot? Game, int ExactStartBonus);
 internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
     RoomProperty[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
     int Jackpot, MatchTrade[] Trades, int LastRollSeat, long StartedAt, long FinishedAt, int RollNumber, bool AfterJailMove,

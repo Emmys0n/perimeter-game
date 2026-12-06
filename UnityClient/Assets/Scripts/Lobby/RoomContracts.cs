@@ -61,6 +61,7 @@ namespace Perimeter
         public int revision;
         public string layout;
         public int cellCount;
+        public int exactStartBonus;
         public string rulesetVersion;
         public string layoutPreference;
         public int activeCount;

@@ -19,11 +19,55 @@ public sealed class MarketRulesTests
         var room = Room.Create("TESTROOM", new CurrentAccount(1, "Host"));
         Assert.AreEqual(16000, room.Settings.Economy.StartingCash);
         Assert.AreEqual(2000, room.Settings.Economy.LapBonus);
+        Assert.AreEqual(1000, room.Snapshot(1).ExactStartBonus);
         Assert.AreEqual("market-chanel", Board[1].Id);
         Assert.AreEqual(600, Board[1].Price);
         Assert.AreEqual("market-vk", Board[11].Id);
         Assert.AreEqual("market-nokia", Board[39].Id);
         Assert.HasCount(40, Board);
+    }
+
+    [TestMethod]
+    [DataRow(37, 0, 3000)]
+    [DataRow(38, 1, 2000)]
+    [DataRow(0, 3, 0)]
+    public void LapIncomeRewardsAnExactStopAtStart(int from, int destination, int income)
+    {
+        var match = At(from, []);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.AreEqual(destination, match.State.Players[0].Position);
+        Assert.AreEqual(Options.StartingCash + income, match.State.Players[0].Balance);
+        Assert.AreEqual(income, match.State.LastEvent!.Amount);
+    }
+
+    [TestMethod]
+    public void ExactStartAddsOneThousandToTheConfiguredLapIncome()
+    {
+        var state = Initial();
+        state.Players[0] = state.Players[0] with { Position = 37 };
+        var match = new ClassicMatch(Board, Options with { LapBonus = 750 }, state, marketRules: true);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.AreEqual(Options.StartingCash + 1750, match.State.Players[0].Balance);
+    }
+
+    [TestMethod]
+    public void WalkingBackwardToStartDoesNotPayLapIncome()
+    {
+        var match = At(0, [], chances: [new ChanceCard("reverse", "Обратный ход", "reverse")]);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, () => new DiceRoll(1, 1)));
+        Assert.IsNull(match.Act(0, MatchAction.ConfirmEvent, UnexpectedRoll));
+        Assert.AreEqual(0, match.State.Players[0].Position);
+        Assert.AreEqual(Options.StartingCash, match.State.Players[0].Balance);
+    }
+
+    [TestMethod]
+    public void TeleportingToStartDoesNotPayLapIncome()
+    {
+        var match = At(4, [], chances: [new ChanceCard("teleport", "Телепорт", "teleport")]);
+        Assert.IsNull(match.Act(0, MatchAction.Roll, Three));
+        Assert.IsNull(match.Act(0, MatchAction.ConfirmEvent, UnexpectedRoll));
+        Assert.AreEqual(0, match.State.Players[0].Position);
+        Assert.AreEqual(Options.StartingCash, match.State.Players[0].Balance);
     }
 
     [TestMethod]

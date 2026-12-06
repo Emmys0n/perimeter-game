@@ -199,7 +199,10 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
     {
         var distance = Current.Position + steps;
         var position = (distance + board.Count) % board.Count;
-        var bonus = distance / board.Count * options.LapBonus;
+        var completedLaps = steps > 0 ? distance / board.Count : 0;
+        var bonus = completedLaps * options.LapBonus;
+        if (marketRules && completedLaps > 0 && position == 0)
+            bonus += MatchOptions.ExactStartBonus;
         UpdateCurrent(Current with { Position = position, Balance = Current.Balance + bonus });
         SettleDebts();
         AddEvent(new MatchEvent(kind, Current.Seat, position, bonus, title, dice, Steps: steps));

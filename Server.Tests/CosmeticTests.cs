@@ -49,6 +49,10 @@ public sealed class CosmeticTests
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, boards, () => new DiceRoll(3, 3)));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Buy, boards, () => throw new AssertFailedException()));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, boards, () => new DiceRoll(1, 1)));
+        var pending = room.Snapshot(2).Game!;
+        Assert.AreEqual("jail_double", pending.PendingEvent!.Kind);
+        Assert.AreEqual(0, pending.TurnSeat);
+        Assert.IsNull(room.Play(1, room.Revision, MatchAction.ConfirmEvent, boards, () => throw new AssertFailedException()));
         var game = room.Snapshot(2).Game!;
         Assert.AreEqual(0, game.LastRollSeat);
         Assert.AreEqual(1, game.TurnSeat);

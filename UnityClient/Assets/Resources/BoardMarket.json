@@ -49,13 +49,15 @@
     {"id":"market-nokia","group":"tech","price":4000,"rent":400,"branchCost":2000,"branchRents":[800,1200,2000,2800,4000]}
   ],
   "eventCards": [
-    {"id":"grant","title":"Городской грант","effect":"credit","amount":100},
-    {"id":"repairs","title":"Внеплановый ремонт","effect":"fee","amount":75},
-    {"id":"express","title":"Экспресс-маршрут","effect":"move","amount":3},
-    {"id":"detour","title":"Временный объезд","effect":"move","amount":-2},
-    {"id":"return","title":"Билет до старта","effect":"start","amount":0},
-    {"id":"patrol","title":"Проверка патруля","effect":"jail","amount":0},
-    {"id":"birthday","title":"Подарки от соперников","effect":"collect","amount":25},
-    {"id":"promotion","title":"Выплаты соперникам","effect":"pay","amount":20}
+    {"id":"found-money","title":"Нашёл деньги","effect":"credit","amountOptions":[500,1000]},
+    {"id":"birthday","title":"День рождения","effect":"collect","amount":500},
+    {"id":"lost-money","title":"Потерял деньги","effect":"fee","amountOptions":[1000,2000]},
+    {"id":"insurance","title":"Страховка","effect":"fee","amount":1500},
+    {"id":"repairs","title":"Ремонт собственности","effect":"repair","amount":250,"maxLevelAmount":1500},
+    {"id":"teleport","title":"Телепорт","effect":"teleport"},
+    {"id":"jail","title":"Тюрьма","effect":"jail"},
+    {"id":"sleep","title":"Заснул","effect":"skip"},
+    {"id":"reverse","title":"Обратный ход","effect":"reverse"},
+    {"id":"beauty-contest","title":"Конкурс красоты","effect":"credit","amount":1000}
   ]
 }

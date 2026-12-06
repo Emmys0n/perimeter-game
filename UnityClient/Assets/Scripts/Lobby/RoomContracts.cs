@@ -110,7 +110,19 @@ namespace Perimeter
         public bool afterJailMove;
         public RoomAuction auction;
         public int paymentAmount;
+        public string paymentTitle;
+        public RoomPendingEvent pendingEvent;
         public RoomTrade[] trades;
+    }
+
+    [Serializable]
+    internal sealed class RoomPendingEvent
+    {
+        public string kind;
+        public string title;
+        public int amount;
+        public int destination;
+        public int steps;
     }
 
     [Serializable]
@@ -182,6 +194,7 @@ namespace Perimeter
         public bool waitingForJailPayment;
         public int debt;
         public int debtDueRound;
+        public int turnsToSkip;
         public CosmeticSelection skins;
     }
 

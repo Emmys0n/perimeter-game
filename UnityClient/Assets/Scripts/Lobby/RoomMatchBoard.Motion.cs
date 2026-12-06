@@ -54,6 +54,16 @@ namespace Perimeter
                         }
                     }
                 }
+                else if (!rolledHere && previous.turnSeat == player.seat &&
+                    previous.pendingEvent is { kind: "reverse", steps: < 0 } reverse &&
+                    (cursor + reverse.steps + cellCount) % cellCount == player.position)
+                {
+                    for (var count = 0; count < -reverse.steps; count++)
+                    {
+                        cursor = (cursor - 1 + cellCount) % cellCount;
+                        path.Add(cursor);
+                    }
+                }
 
                 if (path.Count == 0 || path[^1] != player.position) path.Add(player.position);
                 var start = rolledHere ? now + BoardDieMotion.Duration * .78f : now;

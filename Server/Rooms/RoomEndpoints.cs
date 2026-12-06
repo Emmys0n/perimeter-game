@@ -47,7 +47,7 @@ internal static class RoomEndpoints
                     "redeem" => MatchAction.Redeem, "roulette-play" => MatchAction.RoulettePlay,
                     "roulette-pass" => MatchAction.RoulettePass, "improve" => MatchAction.Improve,
                     "jail-buyout" => MatchAction.JailBuyout, "jail-pay" => MatchAction.JailPay,
-                    "pay" or "rent-pay" => MatchAction.Pay,
+                    "pay" or "rent-pay" => MatchAction.Pay, "confirm-event" => MatchAction.ConfirmEvent,
                     "auction-bid" => MatchAction.AuctionBid, "auction-pass" => MatchAction.AuctionPass, _ => (MatchAction?)null
                 };
                 return action.HasValue && request.ExpectedRevision is int revision

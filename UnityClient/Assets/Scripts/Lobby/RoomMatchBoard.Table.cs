@@ -195,22 +195,24 @@ namespace Perimeter
             var viewer = Array.Find(game.players, player => player.seat == room.viewerSeat);
             var finished = game.phase == "finished";
             var ownTurn = !finished && game.turnSeat == room.viewerSeat && viewer is { eliminated: false };
+            if (ownTurn && game.phase == "event" && game.pendingEvent != null)
+                return DrawPendingEvent(content, width, room, skin, board, busy);
             var canOfferBuyout = ownTurn && game.phase == "roll" && viewer.jailed && !viewer.hasReleaseRoll;
             var twoActions = ownTurn && (game.phase is "offer" or "roulette" || canOfferBuyout);
             var height = ownTurn ? (twoActions ? 135 : 94) : 53;
             var card = ui.Surface(content, "Текущий ход", 0, 0, width, height, Hex(ownTurn ? palette.turn : palette.panel));
             var headline = finished
                 ? "Итог · " + string.Join(", ", game.winners.Select(seat => PlayerName(room, seat)))
-                : ownTurn ? game.phase == "jailpayment" ? "Попытки закончились" : "Ваш ход" : "Ходит " + PlayerName(room, game.turnSeat);
+                : !ownTurn ? "Ходит " + PlayerName(room, game.turnSeat) : game.phase switch
+                {
+                    "jailpayment" => "Попытки закончились",
+                    "payment" when !string.IsNullOrEmpty(game.paymentTitle) => game.paymentTitle,
+                    _ => "Ваш ход"
+                };
             var heading = ui.Label(card, headline, 13, 4, width - 96, 42, 22, Hex(ownTurn ? palette.accent : palette.ink), FontStyle.Bold);
             InterfaceTheme.Restrict(heading);
 
-            if (game.lastRoll is { first: >= 1 and <= 6, second: >= 1 and <= 6 })
-            {
-                var roller = Array.Find(game.players, player => player.seat == game.lastRollSeat);
-                cosmeticView.Dice(card, cosmetics.DiceFor(roller?.skins?.dice),
-                    game.lastRoll.first, game.lastRoll.second, width - 47, 8, 32, diceStartedAt);
-            }
+            DrawLastDice(card, width, game);
             if (!ownTurn) return height + 8;
 
             var controls = ui.Box(card, "Действия хода", 12, 45, width - 24, height - 45);
@@ -252,6 +254,43 @@ namespace Perimeter
             void DrawPayment(int amount, string action) =>
                 MoveButton(controls, room, skin, "Заплатить " + Money(amount), action, 0, width, !busy,
                     locked: viewer.balance < amount);
+        }
+
+        private float DrawPendingEvent(RectTransform content, float width, RoomSnapshot room, BoardSkin skin,
+            BoardDefinition board, bool busy)
+        {
+            const float height = 118;
+            var palette = skin.Palette;
+            var pending = room.game.pendingEvent;
+            var card = ui.Surface(content, "Подтверждение события", 0, 0, width, height, Hex(palette.turn));
+            InterfaceTheme.Restrict(ui.Label(card, pending.title, 12, 5, width - 96, 34, 22,
+                Hex(palette.accent), FontStyle.Bold));
+            DrawLastDice(card, width, room.game);
+            var (description, button) = pending.kind switch
+            {
+                "credit" or "jackpot" or "roulette_win" => ("Деньги поступят на ваш счёт.", "Получить " + Money(pending.amount)),
+                "collect" => ("До " + Money(pending.amount) + " от каждого соперника.", "Получить подарки"),
+                "teleport" => ("Следующая клетка — «" + skin.CellName(board.Cells[pending.destination]) + "».", "Переместиться"),
+                "reverse" => ($"Пройдите {Math.Abs(pending.steps)} кл. против часовой стрелки.", "Пойти назад"),
+                "move" => ($"Перемещение на {Math.Abs(pending.steps)} кл.", "Переместиться"),
+                "jail" or "jail_tile" or "jail_double" => ("Фишка отправится в тюрьму. Текущий ход завершится.", "В тюрьму"),
+                "skip" => ("Вы пропустите следующий ход.", "Подтвердить пропуск"),
+                "repair_free" => ("У вас нет филиалов для ремонта.", "Продолжить"),
+                _ => ("", "Продолжить")
+            };
+            if (description.Length > 0)
+                InterfaceTheme.Restrict(ui.Label(card, description, 12, 38, width - 24, 25, 14, Hex(palette.ink)));
+            var actions = ui.Box(card, "Действие события", 12, 70, width - 24, 36);
+            MoveButton(actions, room, skin, button, "confirm-event", 0, width - 24, !busy);
+            return height + 8;
+        }
+
+        private void DrawLastDice(RectTransform card, float width, RoomGame game)
+        {
+            if (game.lastRoll is not { first: >= 1 and <= 6, second: >= 1 and <= 6 }) return;
+            var roller = Array.Find(game.players, player => player.seat == game.lastRollSeat);
+            cosmeticView.Dice(card, cosmetics.DiceFor(roller?.skins?.dice),
+                game.lastRoll.first, game.lastRoll.second, width - 47, 8, 32, diceStartedAt);
         }
 
         private float DrawAuction(RectTransform content, float width, RoomSnapshot room, BoardSkin skin, BoardDefinition board, bool busy)
@@ -322,7 +361,8 @@ namespace Perimeter
                 balanceLine.resizeTextMinSize = 13;
                 balanceLine.resizeTextMaxSize = 20;
                 var marker = user is { active: false } ? "Не в комнате" : player.jailed ? "Тюрьма" :
-                    player.debt > 0 ? "Долг " + Money(player.debt) : seat == room.viewerSeat ? "Вы" : "";
+                    player.debt > 0 ? "Долг " + Money(player.debt) : player.turnsToSkip > 0 ? "Пропуск хода" :
+                    seat == room.viewerSeat ? "Вы" : "";
                 if (!player.eliminated && marker.Length != 0)
                     ui.Label(face, marker, 3, size - 18 - inset, size - 2 * inset - 6, 15, 10,
                         Hex(palette.muted), FontStyle.Normal, TextAnchor.MiddleCenter);
@@ -431,6 +471,7 @@ namespace Perimeter
             {
                 (limit, $"Стартовый баланс {Money(economy.startingCash)}. За полный круг начисляется {Money(economy.lapBonus)}."),
                 ("Ход", "Первый дубль даёт дополнительный бросок. Второй дубль подряд отправляет в тюрьму."),
+                ("Шанс", market ? "Выпавшее событие нужно подтвердить. Если карточка требует оплаты, на кнопке будет показана точная сумма." : "На этой клетке может выпасть случайное событие."),
                 ("Тюрьма", $"{prison} В свой ход можно выкупиться за {Money(economy.jailFee)} или бросить на дубль. После третьей неудачной попытки нужно оплатить выход."),
                 ("Платежи и аукцион", market
                     ? "Кнопка «Заплатить» доступна, когда хватает денег на всю сумму. Для оплаты можно заложить свои клетки или получить деньги по сделке. Если вы отказались от покупки, другим игрокам предлагают клетку на 100к дороже. Каждая принятая ставка повышает следующую на 100к."

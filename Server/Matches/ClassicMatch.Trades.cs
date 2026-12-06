@@ -72,6 +72,9 @@ internal sealed partial class ClassicMatch
         var sender = State.Players[fromIndex];
         var recipient = State.Players[toIndex];
         if (!Owns(sender.Seat, offer.Properties) || !Owns(recipient.Seat, request.Properties)) return "trade_property_changed";
+        if (marketRules && State.Properties.Any(property =>
+            (offer.Properties.Contains(property.Position) || request.Properties.Contains(property.Position)) &&
+            BranchRules.HasBranchesInGroup(board, State.Properties, property))) return "trade_branches";
         if (sender.Balance < offer.Cash || recipient.Balance < request.Cash) return "insufficient_funds";
 
         var offered = Value(offer);

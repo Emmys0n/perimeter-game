@@ -238,8 +238,10 @@ namespace Perimeter
                 {
                     var status = fullGroup ? $"Филиалы {level}/{cell.BranchLimit}" : $"Филиалы {level}/{cell.BranchLimit} · нужна вся группа";
                     InterfaceTheme.Restrict(ui.Label(card, status, 14, 190, size - 28, 20, 12, muted));
-                    if (level > 0 && fullGroup)
+                    if (level > 0)
                         tiles.DrawBranches(card, level, size - 92, 190, 74, level == 5 ? 14 : 10);
+                    if (owner?.tradeBlocked == true)
+                        ui.Label(card, RoomScreen.Message("trade_branches"), 14, 213, size - 28, 24, 13, muted);
                 }
 
                 if (viewer != null && owner?.seat == viewer.seat && room.game.turnSeat == viewer.seat &&
@@ -258,7 +260,15 @@ namespace Perimeter
                         var build = ui.Box(actions, "Филиал", actionWidth + 8, 0, actionWidth, 34);
                         var buildTitle = level == cell.BranchLimit ? "Пять филиалов" : "Филиал · " + Thousands(cell.BranchCost);
                         MoveButton(build, room, skin, buildTitle, "improve", 0, actionWidth, !busy && fullGroup
-                            && !owner.mortgaged && level < cell.BranchLimit && viewer.balance >= cell.BranchCost && viewer.debt == 0, index);
+                            && string.IsNullOrEmpty(owner.branchBuildBlocker), index);
+                        if (!string.IsNullOrEmpty(owner.branchBuildBlocker) && fullGroup && level < cell.BranchLimit)
+                            ui.Label(card, RoomScreen.Message(owner.branchBuildBlocker), 14, 240, size - 28, 26, 13, muted);
+                    }
+                    if (owner.branchSalePrice > 0)
+                    {
+                        var sale = ui.Box(card, "Продажа филиала", 14, size - 82, size - 28, 36);
+                        MoveButton(sale, room, skin, "Продать филиал · +" + Money(owner.branchSalePrice), "sell-branch",
+                            0, size - 28, !busy, index, secondary: true);
                     }
                 }
             }
@@ -432,6 +442,7 @@ namespace Perimeter
                 "mortgage" => $"{player} заложил «{tile}»",
                 "redeem" => $"{player} выкупил «{tile}»",
                 "improve" => $"{player} строит филиал компании «{tile}» за {Money(last.amount)}. Аренда возрастает.",
+                "sell_branch" => $"{player} продаёт филиал компании «{tile}» за {Money(last.amount)}. Аренда снижается.",
                 "bankrupt" => $"{player} выбыл из-за долга",
                 "forfeit" => $"{player} сдался",
                 _ => ""

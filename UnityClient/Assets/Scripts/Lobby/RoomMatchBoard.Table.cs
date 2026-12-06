@@ -320,6 +320,8 @@ namespace Perimeter
             var palette = skin.Palette;
             var game = room.game;
             var root = ui.Box(parent, "Игроки партии", x, y, size, height);
+            var me = Array.Find(game.players, player => player.seat == room.viewerSeat);
+            var incoming = IncomingTrade(room);
             var index = 0;
             foreach (var player in players)
             {
@@ -372,39 +374,44 @@ namespace Perimeter
                     confirmForfeit = false;
                     redraw();
                 });
+                if (seat == selectedPlayer)
+                    DrawPlayerMenu(card, player, name);
+                else if (section != TableSection.Trade && game.phase != "auction" && incoming?.fromSeat == seat)
+                    TableButton(card, skin, "Договор", 6, size - 34, size - 12, 28, () => OpenTrade(seat), !busy, true);
             }
 
-            var target = Array.Find(players, player => player.seat == selectedPlayer);
-            var incoming = IncomingTrade(room);
-            if (target == null)
+            void DrawPlayerMenu(RectTransform card, RoomMatchPlayer target, string playerName)
             {
-                if (section != TableSection.Trade && game.phase != "auction" && incoming != null &&
-                    players.Any(player => player.seat == incoming.fromSeat))
-                    TableButton(root, skin, "Договор", 0, height - 38, size, 38,
-                        () => OpenTrade(incoming.fromSeat), highlight: true);
-                return;
-            }
+                var menu = ui.Surface(card, "Действия игрока", 4, 4, size - 8, size - 8, Hex(palette.raised));
+                var title = ui.Label(menu, playerName, 6, 4, size - 40, 24, 13, Hex(palette.ink), FontStyle.Bold);
+                title.resizeTextForBestFit = true;
+                title.resizeTextMinSize = 9;
+                title.resizeTextMaxSize = 13;
+                InterfaceTheme.Restrict(title);
+                TableButton(menu, skin, "×", size - 32, 4, 20, 22, () =>
+                {
+                    selectedPlayer = -1;
+                    confirmForfeit = false;
+                    redraw();
+                });
 
-            var menu = ui.Surface(root, "Действия игрока", 0, height - 94, size, 94, Hex(palette.raised));
-            var title = ui.Label(menu, PlayerName(room, target.seat), 5, 2, size - 10, 24, 13,
-                Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
-            title.resizeTextForBestFit = true;
-            title.resizeTextMinSize = 9;
-            title.resizeTextMaxSize = 13;
-            var me = Array.Find(game.players, player => player.seat == room.viewerSeat);
-            if (target.seat == room.viewerSeat)
-            {
-                if (!target.eliminated && game.phase != "finished")
-                    TableButton(menu, skin, confirmForfeit ? "Подтвердить сдачу" : "Сдаться", 6, 28, size - 12, 27, () =>
-                    {
-                        if (confirmForfeit) Send(room, "forfeit");
-                        else { confirmForfeit = true; redraw(); }
-                    }, !busy);
-                TableButton(menu, skin, game.phase == "finished" ? "Закрыть партию" : "В лобби", 6, 61, size - 12, 27,
-                    game.phase == "finished" ? () => execute(new RoomCommand(RoomAction.Leave, room.code)) : returnToLobby, !busy);
+                const float actionX = 5;
+                var actionWidth = size - 18;
+                if (target.seat == room.viewerSeat)
+                {
+                    if (!target.eliminated && game.phase != "finished")
+                        TableButton(menu, skin, confirmForfeit ? "Подтвердить сдачу" : "Сдаться", actionX, 32, actionWidth, 27, () =>
+                        {
+                            if (confirmForfeit) Send(room, "forfeit");
+                            else { confirmForfeit = true; redraw(); }
+                        }, !busy);
+                    TableButton(menu, skin, game.phase == "finished" ? "Закрыть партию" : "В лобби", actionX, 63, actionWidth, 27,
+                        game.phase == "finished" ? () => execute(new RoomCommand(RoomAction.Leave, room.code)) : returnToLobby, !busy);
+                }
+                else if (!target.eliminated && me is { eliminated: false } && game.phase is not ("finished" or "auction"))
+                    TableButton(menu, skin, "Договор", actionX, size - 53, actionWidth, 32,
+                        () => OpenTrade(target.seat), !busy, true);
             }
-            else if (!target.eliminated && me is { eliminated: false } && game.phase is not ("finished" or "auction"))
-                TableButton(menu, skin, "Договор", 6, 41, size - 12, 36, () => OpenTrade(target.seat), !busy, true);
 
             void OpenTrade(int seat)
             {
@@ -476,7 +483,9 @@ namespace Perimeter
                 ("Платежи и аукцион", market
                     ? "Кнопка «Заплатить» доступна, когда хватает денег на всю сумму. Для оплаты можно заложить свои клетки или получить деньги по сделке. Если вы отказались от покупки, другим игрокам предлагают клетку на 100к дороже. Каждая принятая ставка повышает следующую на 100к."
                     : "Свободную клетку можно купить при остановке на ней."),
-                ("Клетки и сделки", "Соберите всю группу, чтобы строить филиалы. Заложенные клетки не приносят аренду. Для сделки нажмите на игрока и выберите его или свои клетки на поле."),
+                ("Клетки и сделки", market
+                    ? "За ход можно построить один филиал в каждой полной группе. Начинайте с компаний с меньшим уровнем. Перед обменом продайте все свои филиалы в группе."
+                    : "Соберите всю группу, чтобы строить филиалы. Заложенные клетки не приносят аренду."),
                 ("Долги", $"На погашение даётся {economy.debtGraceRounds} своих ходов.")
             };
             var (_, content) = TableScroll(root, "Правила", 0, 43, width, height - 43, Hex(palette.background));

@@ -46,6 +46,7 @@ internal static class RoomEndpoints
                     "forfeit" => MatchAction.Forfeit, "mortgage" => MatchAction.Mortgage,
                     "redeem" => MatchAction.Redeem, "roulette-play" => MatchAction.RoulettePlay,
                     "roulette-pass" => MatchAction.RoulettePass, "improve" => MatchAction.Improve,
+                    "sell-branch" => MatchAction.SellBranch,
                     "jail-buyout" => MatchAction.JailBuyout, "jail-pay" => MatchAction.JailPay,
                     "pay" or "rent-pay" => MatchAction.Pay, "confirm-event" => MatchAction.ConfirmEvent,
                     "auction-bid" => MatchAction.AuctionBid, "auction-pass" => MatchAction.AuctionPass, _ => (MatchAction?)null

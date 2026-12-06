@@ -221,8 +221,12 @@ internal sealed class Room
                 Game.LastRoll, Game.LastEvent, Game.Properties.Select(property =>
                 {
                     var rent = board == null ? (RentQuote?)null : RentQuote.For(board, property, Game.Properties);
+                    var buildBlocker = board != null && property.Seat == Game.Players[Game.TurnIndex].Seat
+                        ? BranchRules.BuildBlocker(board, Game, property, configuration.MarketRules) : null;
                     return new RoomProperty(property.Position, property.Seat, property.Mortgaged, property.Level,
-                        rent.HasValue, rent?.Amount ?? 0, rent?.MultiplyByDice ?? false);
+                        rent.HasValue, rent?.Amount ?? 0, rent?.MultiplyByDice ?? false, buildBlocker,
+                        board == null ? 0 : BranchRules.SalePrice(board[property.Position], property),
+                        board != null && configuration.MarketRules && BranchRules.HasBranchesInGroup(board, Game.Properties, property));
                 }).ToArray(), Game.Players.Select(player =>
                 {
                     var debts = (Game.Debts ?? []).Where(debt => debt.Seat == player.Seat).ToArray();
@@ -270,7 +274,8 @@ internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, D
     RoomProperty[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
     int Jackpot, MatchTrade[] Trades, int LastRollSeat, long StartedAt, long FinishedAt, int RollNumber, bool AfterJailMove,
     MatchAuction? Auction, int PaymentAmount, string? PaymentTitle, MatchPendingEvent? PendingEvent);
-internal sealed record RoomProperty(int Position, int Seat, bool Mortgaged, int Level, bool HasRent, int Rent, bool DiceRent);
+internal sealed record RoomProperty(int Position, int Seat, bool Mortgaged, int Level, bool HasRent, int Rent, bool DiceRent,
+    string? BranchBuildBlocker, int BranchSalePrice, bool TradeBlocked);
 internal sealed record RoomMatchPlayer(int Seat, int Team, int Position, int Balance, bool Eliminated, bool Jailed,
     int JailAttempts, bool HasReleaseRoll, bool WaitingForJailPayment, int Debt, int DebtDueRound, CosmeticSelection Skins,
     int TurnsToSkip);

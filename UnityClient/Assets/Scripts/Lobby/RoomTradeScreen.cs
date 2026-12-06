@@ -68,9 +68,12 @@ namespace Perimeter
         public void ToggleProperty(RoomSnapshot room, int position)
         {
             var property = Array.Find(room.game.properties, item => item.position == position);
-            if (property?.seat == room.viewerSeat) Toggle(offered, position);
-            else if (property?.seat == otherSeat) Toggle(requested, position);
-            else hint = "Выберите свою клетку или клетку участника договора.";
+            if (property == null || (property.seat != room.viewerSeat && property.seat != otherSeat))
+                hint = "Выберите свою клетку или клетку участника договора.";
+            else if (property.tradeBlocked)
+                hint = RoomScreen.Message("trade_branches");
+            else
+                Toggle(property.seat == room.viewerSeat ? offered : requested, position);
         }
 
         private void Toggle(HashSet<int> selection, int position)
@@ -89,16 +92,22 @@ namespace Perimeter
             var draft = current == null;
             var incoming = current?.toSeat == room.viewerSeat;
             var partner = draft ? otherSeat : incoming ? current.fromSeat : current.toSeat;
+            var blocked = room.game.properties.Where(property => property.tradeBlocked).Select(property => property.position).ToHashSet();
             if (draft)
             {
+                if (offered.Overlaps(blocked) || requested.Overlaps(blocked))
+                    hint = RoomScreen.Message("trade_branches");
                 offered.IntersectWith(room.game.properties.Where(property => property.seat == room.viewerSeat).Select(property => property.position));
                 requested.IntersectWith(room.game.properties.Where(property => property.seat == partner).Select(property => property.position));
+                offered.ExceptWith(blocked);
+                requested.ExceptWith(blocked);
             }
 
             var given = draft ? new RoomTradeSide { properties = offered.OrderBy(position => position).ToArray() }
                 : incoming ? current.request : current.offer;
             var taken = draft ? new RoomTradeSide { properties = requested.OrderBy(position => position).ToArray() }
                 : incoming ? current.offer : current.request;
+            var blockedOffer = !draft && (given.properties.Any(blocked.Contains) || taken.properties.Any(blocked.Contains));
             var frame = ui.Surface(root, "Договор", 0, 0, width, height, Hex(palette.panel));
             var caption = draft ? "Выберите клетки на поле" : incoming ? "Входящее предложение" : "Предложение отправлено";
             ui.Label(frame, "Договор", 12, 3, 89, 29, 18, ink, FontStyle.Bold);
@@ -122,7 +131,8 @@ namespace Perimeter
             DrawSide(padding + columnWidth + columnGap, PlayerName(room, partner), "отдаёт", partner, taken, requestedCash,
                 value => requestedCash = value);
 
-            var info = ui.Label(frame, notice ?? hint ?? "", padding, infoY, width - 2 * padding, 22, 12,
+            var info = ui.Label(frame, notice ?? (blockedOffer ? RoomScreen.Message("trade_branches") : hint) ?? "",
+                padding, infoY, width - 2 * padding, 22, 12,
                 Hex(palette.accent), FontStyle.Normal, TextAnchor.MiddleLeft);
             InterfaceTheme.Restrict(info);
             var actionWidth = Mathf.Min(126, (width - 30) / 2);
@@ -133,7 +143,7 @@ namespace Perimeter
                 TableButton(ui, frame, skin, "Отказаться", width / 2 - actionWidth - 4, actionsY, actionWidth, 30,
                     () => Resolve("cancel"), !busy);
                 TableButton(ui, frame, skin, "Принять", width / 2 + 4, actionsY, actionWidth, 30,
-                    () => Resolve("accept"), !busy, true);
+                    () => Resolve("accept"), !busy && !blockedOffer, true);
             }
             else
                 TableButton(ui, frame, skin, "Отозвать", (width - actionWidth) / 2, actionsY, actionWidth, 30,

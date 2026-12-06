@@ -169,6 +169,9 @@ namespace Perimeter
         public bool hasRent;
         public int rent;
         public bool diceRent;
+        public string branchBuildBlocker;
+        public int branchSalePrice;
+        public bool tradeBlocked;
     }
 
     [Serializable]

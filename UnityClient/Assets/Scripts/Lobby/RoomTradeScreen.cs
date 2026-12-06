@@ -12,6 +12,7 @@ namespace Perimeter
     internal sealed class RoomTradeScreen
     {
         private readonly PrototypeUi ui;
+        private readonly BoardTileView tiles;
         private readonly Action<RoomCommand> execute;
         private readonly HashSet<int> offered = new HashSet<int>();
         private readonly HashSet<int> requested = new HashSet<int>();
@@ -21,9 +22,10 @@ namespace Perimeter
         private string requestedCash = "";
         private string hint;
 
-        public RoomTradeScreen(PrototypeUi ui, Action<RoomCommand> execute)
+        public RoomTradeScreen(PrototypeUi ui, BoardTileView tiles, Action<RoomCommand> execute)
         {
             this.ui = ui;
+            this.tiles = tiles;
             this.execute = execute;
         }
 
@@ -78,7 +80,7 @@ namespace Perimeter
         }
 
         public void Draw(RectTransform root, RoomSnapshot room, BoardDefinition board, BoardSkin skin,
-            float width, float height, bool busy, string notice, Action redraw)
+            float width, float height, bool busy, string notice, Action redraw, Action close)
         {
             var palette = skin.Palette;
             var ink = Hex(palette.ink);
@@ -87,10 +89,6 @@ namespace Perimeter
             var draft = current == null;
             var incoming = current?.toSeat == room.viewerSeat;
             var partner = draft ? otherSeat : incoming ? current.fromSeat : current.toSeat;
-            ui.Label(root, "Договор", 5, 0, width - 10, 34, 23, ink, FontStyle.Bold);
-            var caption = draft ? "Выберите клетки прямо на поле" : incoming ? "Входящее предложение" : "Предложение отправлено";
-            ui.Label(root, caption, 5, 35, width - 10, 22, 14, muted);
-
             if (draft)
             {
                 offered.IntersectWith(room.game.properties.Where(property => property.seat == room.viewerSeat).Select(property => property.position));
@@ -101,68 +99,118 @@ namespace Perimeter
                 : incoming ? current.request : current.offer;
             var taken = draft ? new RoomTradeSide { properties = requested.OrderBy(position => position).ToArray() }
                 : incoming ? current.offer : current.request;
-            var columnWidth = (width - 12) / 2;
-            DrawSide(0, "Вы отдаёте", room.viewerSeat, given, offeredCash, value => offeredCash = value);
-            DrawSide(columnWidth + 12, PlayerName(room, partner) + " отдаёт", partner, taken, requestedCash, value => requestedCash = value);
+            var frame = ui.Surface(root, "Договор", 0, 0, width, height, Hex(palette.panel));
+            var caption = draft ? "Выберите клетки на поле" : incoming ? "Входящее предложение" : "Предложение отправлено";
+            ui.Label(frame, "Договор", 12, 3, 89, 29, 18, ink, FontStyle.Bold);
+            InterfaceTheme.Restrict(ui.Label(frame, caption, 105, 4, width - 148, 28, 12, muted));
+            TableButton(ui, frame, skin, "×", width - 35, 4, 28, 26, close);
+            ui.Panel(frame, "Разделитель заголовка", 10, 35, width - 20, 1, Hex(palette.line));
 
-            var info = ui.Label(root, notice ?? hint ?? "", 5, height - 66, width - 10, 27, 13,
+            const float padding = 10;
+            const float columnGap = 14;
+            const float gridY = 104;
+            var columnWidth = (width - 2 * padding - columnGap) / 2;
+            var totalsY = height - 64;
+            var infoY = totalsY - 22;
+            var gridHeight = Mathf.Max(0, infoY - gridY);
+            var actionsY = height - 37;
+            ui.Panel(frame, "Разделитель сторон", width / 2, 44, 1, infoY - 44, Hex(palette.line));
+            ui.Panel(frame, "Разделитель итогов", 10, totalsY, width - 20, 1, Hex(palette.line));
+            ui.Label(frame, "Итого", width / 2 - 38, totalsY + 1, 76, 25, 12, muted,
+                FontStyle.Normal, TextAnchor.MiddleCenter);
+            DrawSide(padding, "Вы", "отдаёте", room.viewerSeat, given, offeredCash, value => offeredCash = value);
+            DrawSide(padding + columnWidth + columnGap, PlayerName(room, partner), "отдаёт", partner, taken, requestedCash,
+                value => requestedCash = value);
+
+            var info = ui.Label(frame, notice ?? hint ?? "", padding, infoY, width - 2 * padding, 22, 12,
                 Hex(palette.accent), FontStyle.Normal, TextAnchor.MiddleLeft);
             InterfaceTheme.Restrict(info);
+            var actionWidth = Mathf.Min(126, (width - 30) / 2);
             if (draft)
-                TableButton(ui, root, skin, "Предложить", 0, height - 36, width, 36, Propose, !busy, true);
+                TableButton(ui, frame, skin, "Предложить", (width - actionWidth) / 2, actionsY, actionWidth, 30, Propose, !busy, true);
             else if (incoming)
             {
-                TableButton(ui, root, skin, "Отказаться", 0, height - 36, columnWidth, 36, () => Resolve("cancel"), !busy);
-                TableButton(ui, root, skin, "Принять", columnWidth + 12, height - 36, columnWidth, 36, () => Resolve("accept"), !busy, true);
+                TableButton(ui, frame, skin, "Отказаться", width / 2 - actionWidth - 4, actionsY, actionWidth, 30,
+                    () => Resolve("cancel"), !busy);
+                TableButton(ui, frame, skin, "Принять", width / 2 + 4, actionsY, actionWidth, 30,
+                    () => Resolve("accept"), !busy, true);
             }
             else
-                TableButton(ui, root, skin, "Отозвать", 0, height - 36, width, 36, () => Resolve("cancel"), !busy);
+                TableButton(ui, frame, skin, "Отозвать", (width - actionWidth) / 2, actionsY, actionWidth, 30,
+                    () => Resolve("cancel"), !busy);
 
-            void DrawSide(float x, string title, int seat, RoomTradeSide side, string cash, Action<string> onCash)
+            void DrawSide(float x, string title, string verb, int seat, RoomTradeSide side, string cash, Action<string> onCash)
             {
-                const float top = 66;
-                var heightOfSide = height - top - 72;
-                var panel = ui.Surface(root, title, x, top, columnWidth, heightOfSide, Hex(palette.panel));
-                ui.Panel(panel, "Цвет участника", 0, 8, 3, 22, Hex(skin.TokenColor(seat)));
-                InterfaceTheme.Restrict(ui.Label(panel, title, 11, 4, columnWidth - 20, 28, 15, ink, FontStyle.Bold));
-                var total = ui.Label(panel, "", 10, heightOfSide - 30, columnWidth - 20, 26, 14, ink, FontStyle.Bold);
+                var header = ui.Box(frame, title, x, 38, columnWidth, 32);
+                var color = Hex(skin.TokenColor(seat));
+                var avatar = ui.Box(header, "Монограмма", 2, 3, 24, 24);
+                var circle = avatar.gameObject.AddComponent<BoardPawn>();
+                circle.color = color;
+                circle.raycastTarget = false;
+                var initial = StringInfo.GetNextTextElement(PlayerName(room, seat)).ToUpperInvariant();
+                ui.Label(avatar, initial, 0, 0, 24, 24, 12, Hex(palette.background), FontStyle.Bold, TextAnchor.MiddleCenter);
+                InterfaceTheme.Restrict(ui.Label(header, title, 33, 0, columnWidth - 34, 21, 14, color, FontStyle.Bold));
+                ui.Label(header, verb, 33, 18, columnWidth - 34, 14, 11, muted);
+
+                var total = ui.Label(frame, "", x + 18, totalsY + 1, columnWidth - 36, 25, 15, ink,
+                    FontStyle.Bold, TextAnchor.MiddleCenter);
+                var wallet = ui.Surface(frame, "Наличные", x, 70, columnWidth, 29, Hex(palette.raised));
+                var note = ui.Box(wallet, "Купюра", 7, 7, 21, 14).gameObject.AddComponent<BoardBanknote>();
+                note.raycastTarget = false;
                 if (draft)
                 {
-                    var input = ui.Field(panel, "Сумма", 10, 36, columnWidth - 20, 32, Hex(palette.background), ink, 10,
-                        initial: cash, placeholder: "Деньги в тысячах");
+                    var input = ui.Field(wallet, "Сумма в тысячах", 35, 3, columnWidth - 75, 23, Hex(palette.background), ink, 10,
+                        initial: cash, placeholder: "0");
+                    input.textComponent.fontSize = 13;
                     input.contentType = InputField.ContentType.IntegerNumber;
                     input.interactable = !busy;
+                    ui.Label(wallet, "к", columnWidth - 34, 0, 31, 29, 12, muted, FontStyle.Normal, TextAnchor.MiddleCenter);
                     input.onValueChanged.AddListener(value => { onCash(value); UpdateTotal(value); });
                     UpdateTotal(cash);
                 }
                 else
                 {
-                    ui.Label(panel, Money(side.cash) + " наличными", 10, 36, columnWidth - 20, 32, 15, ink);
+                    ui.Label(wallet, Money(side.cash) + " наличными", 36, 0, columnWidth - 40, 29, 13, ink);
                     UpdateTotal(side.cash.ToString(CultureInfo.InvariantCulture));
                 }
 
-                var listHeight = heightOfSide - 105;
-                var (_, list) = TableScroll(ui, panel, "Клетки договора", 8, 73, columnWidth - 16, listHeight, Hex(palette.panel));
-                var y = 0f;
-                foreach (var position in side.properties)
+                const float gap = 5;
+                const float baseHeight = 39;
+                var columns = columnWidth >= 192 ? 2 : 1;
+                var entryWidth = (columnWidth - (columns - 1) * gap) / columns;
+                var (_, list) = TableScroll(ui, frame, "Клетки договора", x, gridY, columnWidth, gridHeight, Hex(palette.panel));
+                for (var index = 0; index < side.properties.Length; index++)
                 {
+                    var position = side.properties[index];
                     var cell = board.Cells[position];
+                    var name = skin.CellName(cell);
+                    var card = ui.Surface(list, name, (index % columns) * (entryWidth + gap),
+                        (index / columns) * (baseHeight + gap), entryWidth, baseHeight, Hex(palette.raised));
+                    var thumbnail = ui.Surface(card, "Логотип", 4, 6, 26, 26, Hex("#FCF8EF"));
+                    tiles.DrawIcon(thumbnail, cell, room.corner, 3, 3, 20, 20, skin.CellBrand(cell));
+                    var nameLabel = ui.Label(card, name, 35, 1, entryWidth - 40, 23, 11, ink);
+                    nameLabel.verticalOverflow = VerticalWrapMode.Truncate;
+                    nameLabel.resizeTextForBestFit = true;
+                    nameLabel.resizeTextMinSize = 8;
+                    nameLabel.resizeTextMaxSize = 11;
+                    ui.Label(card, Money(cell.Price), 35, 24, entryWidth - (draft ? 51 : 39), 13, 10, muted);
                     if (draft)
-                        TableButton(ui, list, skin, skin.CellLabel(cell) + "  ×", 0, y, columnWidth - 16, 28, () =>
+                    {
+                        ui.Label(card, "×", entryWidth - 14, 23, 12, 14, 12, muted, FontStyle.Normal, TextAnchor.MiddleCenter);
+                        ui.Button(card, () =>
                         {
                             ToggleProperty(room, position);
                             redraw();
-                        });
-                    else
-                        InterfaceTheme.Restrict(ui.Label(list, skin.CellName(cell), 4, y, columnWidth - 24, 28, 14, ink));
-                    y += 32;
+                        }).interactable = !busy;
+                    }
                 }
-                list.sizeDelta = new Vector2(columnWidth - 16, Mathf.Max(y, listHeight));
+                var rows = (side.properties.Length + columns - 1) / columns;
+                list.sizeDelta = new Vector2(columnWidth, Mathf.Max(rows * (baseHeight + gap) - gap, gridHeight));
 
                 void UpdateTotal(string amount)
                 {
                     total.text = TryCash(amount, out var money)
-                        ? "Всего " + Money(money + side.properties.Sum(position => (long)board.Cells[position].Price))
+                        ? Money(money + side.properties.Sum(position => (long)board.Cells[position].Price))
                         : "Укажите сумму";
                 }
             }

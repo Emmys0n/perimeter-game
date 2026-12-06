@@ -117,9 +117,9 @@ namespace Perimeter
             input.contentType = password ? InputField.ContentType.Password : InputField.ContentType.Standard;
             input.asteriskChar = '•';
             input.characterLimit = limit;
-            input.text = initial ?? "";
             if (!string.IsNullOrEmpty(placeholder))
                 input.placeholder = Label(field, placeholder, 12, 0, width - 24, height, 15, Hex("#A8B4B5"));
+            input.text = initial ?? "";
             return input;
         }
     }

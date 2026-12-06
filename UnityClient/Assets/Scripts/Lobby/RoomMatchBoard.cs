@@ -33,7 +33,7 @@ namespace Perimeter
             tiles = new BoardTileView(ui);
             this.cosmetics = cosmetics;
             cosmeticView = new MatchCosmeticView(ui);
-            tradeScreen = new RoomTradeScreen(ui, execute);
+            tradeScreen = new RoomTradeScreen(ui, tiles, execute);
             cityArt = InterfaceTheme.Illustration("NightDistrict");
             spaceArt = InterfaceTheme.Illustration("LunarQuarter");
         }

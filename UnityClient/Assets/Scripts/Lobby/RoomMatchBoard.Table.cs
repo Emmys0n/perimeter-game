@@ -86,7 +86,7 @@ namespace Perimeter
             TableButton(bar, skin, statsTitle, statsX, 6, 40, 33, () => Toggle(TableSection.Statistics));
             TableButton(bar, skin, "Правила", rulesX, 6, 74, 33, () => Toggle(TableSection.Rules));
 
-            if (section == TableSection.Feed)
+            if (section is TableSection.Feed or TableSection.Trade)
             {
                 chatInput = ui.Field(bar, "Сообщение", 8, 6, sendX - 12, 33, Hex(palette.background), ink, 240,
                     initial: chatDraft, placeholder: "Сообщение всем");
@@ -116,15 +116,24 @@ namespace Perimeter
                 DrawStatistics(content, contentWidth, contentHeight, room, skin, board);
             else if (section == TableSection.Rules)
                 DrawRules(content, contentWidth, contentHeight, room, skin);
-            else if (section == TableSection.Trade)
-                tradeScreen.Draw(content, room, board, skin, contentWidth, contentHeight, busy, notice, redraw);
             else
             {
-                var feedY = DrawTurn(content, contentWidth, room, skin, board, busy);
-                if (!string.IsNullOrEmpty(notice))
+                float feedY;
+                if (section == TableSection.Trade)
                 {
-                    ui.Label(content, notice, 6, feedY, contentWidth - 12, 22, 13, Hex(palette.accent));
-                    feedY += 23;
+                    var tradeHeight = contentHeight - Mathf.Clamp(contentHeight * .21f, 50, 112) - 7;
+                    tradeScreen.Draw(content, room, board, skin, contentWidth, tradeHeight, busy, notice, redraw,
+                        () => Toggle(TableSection.Feed));
+                    feedY = tradeHeight + 7;
+                }
+                else
+                {
+                    feedY = DrawTurn(content, contentWidth, room, skin, board, busy);
+                    if (!string.IsNullOrEmpty(notice))
+                    {
+                        ui.Label(content, notice, 6, feedY, contentWidth - 12, 22, 13, Hex(palette.accent));
+                        feedY += 23;
+                    }
                 }
                 var journalHeight = contentHeight - feedY;
                 var (scroll, entries) = TableScroll(content, "Журнал партии", 0, feedY, contentWidth, journalHeight, Hex(palette.background));
@@ -329,7 +338,8 @@ namespace Perimeter
             var incoming = IncomingTrade(room);
             if (target == null)
             {
-                if (game.phase != "auction" && incoming != null && players.Any(player => player.seat == incoming.fromSeat))
+                if (section != TableSection.Trade && game.phase != "auction" && incoming != null &&
+                    players.Any(player => player.seat == incoming.fromSeat))
                     TableButton(root, skin, "Договор", 0, height - 38, size, 38,
                         () => OpenTrade(incoming.fromSeat), highlight: true);
                 return;
@@ -359,7 +369,7 @@ namespace Perimeter
             void OpenTrade(int seat)
             {
                 tradeScreen.OpenFor(room, seat);
-                selectedCell = -1;
+                selectedCell = selectedPlayer = -1;
                 section = TableSection.Trade;
                 redraw();
             }

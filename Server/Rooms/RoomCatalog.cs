@@ -32,7 +32,7 @@ internal static class RoomCatalog
     [
         new("park", "Парк"),
         new("roulette", "Русская рулетка"),
-        new("jackpot", "Джекпот"),
+        new("jackpot", "Казино"),
         new("teleport", "Телепорт")
     ];
 

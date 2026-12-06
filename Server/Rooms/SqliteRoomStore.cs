@@ -2,11 +2,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Perimeter.Server.Accounts;
+using Perimeter.Server.Cosmetics;
 using Perimeter.Server.Matches;
 
 namespace Perimeter.Server.Rooms;
 
-internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
+internal sealed class SqliteRoomStore(PerimeterDatabase database, IBoardRulesCatalog boards, TimeProvider? clock = null) : IRoomStore
 {
     private const string Alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -16,7 +17,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         using var transaction = connection.BeginTransaction(deferred: true);
         var code = FindCurrentCode(connection, transaction, account.Id);
         var room = code == null ? null : ReadRoom(connection, transaction, code);
-        return new RoomResult(room?.Snapshot(account.Id));
+        return new RoomResult(room?.Snapshot(account.Id, boards));
     }
 
     public RoomResult Create(CurrentAccount account)
@@ -31,7 +32,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
             if (!TryInsert(connection, transaction, room)) continue;
             SaveMembers(connection, transaction, room);
             transaction.Commit();
-            return new RoomResult(room.Snapshot(account.Id));
+            return new RoomResult(room.Snapshot(account.Id, boards));
         }
 
         throw new InvalidOperationException("Could not generate a unique room code.");
@@ -59,7 +60,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         return Change(connection, transaction, account, room, change, leaving);
     }
 
-    private static RoomResult Change(SqliteConnection connection, SqliteTransaction transaction, CurrentAccount account,
+    private RoomResult Change(SqliteConnection connection, SqliteTransaction transaction, CurrentAccount account,
         Room room, Func<Room, string?> change, bool leaving)
     {
         var revision = room.Revision;
@@ -80,7 +81,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         }
 
         transaction.Commit();
-        return leaving ? new RoomResult() : new RoomResult(room.Snapshot(account.Id));
+        return leaving ? new RoomResult() : new RoomResult(room.Snapshot(account.Id, boards));
     }
 
     private static string? FindCurrentCode(SqliteConnection connection, SqliteTransaction transaction, long accountId)
@@ -92,7 +93,7 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         return command.ExecuteScalar() as string;
     }
 
-    private static Room? ReadRoom(SqliteConnection connection, SqliteTransaction transaction, string code)
+    private Room? ReadRoom(SqliteConnection connection, SqliteTransaction transaction, string code)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -100,8 +101,10 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
             SELECT host_id, mode, theme, corner, started, revision, match_layout, match_cells, ruleset_version, layout_preference,
                 game_options, game_state
             FROM rooms WHERE code = $code;
-            SELECT room_members.account_id, accounts.login, seat, ready, active FROM room_members
-            JOIN accounts ON accounts.id = room_members.account_id WHERE room_code = $code ORDER BY room_members.rowid;
+            SELECT room_members.account_id, accounts.login, seat, ready, active, dice_skin, cell_skin
+            FROM room_members JOIN accounts ON accounts.id = room_members.account_id
+            LEFT JOIN account_cosmetics ON account_cosmetics.account_id = room_members.account_id
+            WHERE room_code = $code ORDER BY room_members.rowid;
             """;
         command.Parameters.AddWithValue("$code", code);
         using var reader = command.ExecuteReader();
@@ -122,10 +125,11 @@ internal sealed class SqliteRoomStore(PerimeterDatabase database) : IRoomStore
         while (reader.Read())
         {
             members.Add(new RoomMember(reader.GetInt64(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetInt32(2),
-                reader.GetBoolean(3), reader.GetBoolean(4)));
+                reader.GetBoolean(3), reader.GetBoolean(4),
+                reader.IsDBNull(5) ? null : new CosmeticSelection(reader.GetString(5), reader.GetString(6))));
         }
 
-        return new Room(code, host, mode, theme, corner, layoutPreference, economy, match, game, revision, members);
+        return new Room(code, host, mode, theme, corner, layoutPreference, economy, match, game, revision, members, clock);
     }
 
     private static bool TryInsert(SqliteConnection connection, SqliteTransaction transaction, Room room)

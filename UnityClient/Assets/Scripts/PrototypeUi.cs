@@ -6,6 +6,7 @@ namespace Perimeter
 {
     internal sealed class PrototypeUi
     {
+        private static Sprite roundedSurface;
         private readonly Font regularFont = Resources.Load<Font>("Fonts/SourceSans3-Regular");
         private readonly Font boldFont = Resources.Load<Font>("Fonts/SourceSans3-Bold");
 
@@ -32,6 +33,41 @@ namespace Perimeter
             image.color = color;
             image.raycastTarget = false;
             return box;
+        }
+
+        public RectTransform Surface(Transform parent, string name, float x, float y, float width, float height, Color color)
+        {
+            var surface = Panel(parent, name, x, y, width, height, color);
+            StyleSurface(surface.GetComponent<Image>());
+            return surface;
+        }
+
+        public static void StyleSurface(Image image)
+        {
+            roundedSurface ??= CreateRoundedSurface();
+            image.sprite = roundedSurface;
+            image.type = Image.Type.Sliced;
+        }
+
+        private static Sprite CreateRoundedSurface()
+        {
+            const int size = 24;
+            const float radius = 8;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "UI surface" };
+            var pixels = new Color32[size * size];
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var dx = Mathf.Max(0, Mathf.Abs(x + .5f - size / 2f) - (size / 2f - radius));
+                var dy = Mathf.Max(0, Mathf.Abs(y + .5f - size / 2f) - (size / 2f - radius));
+                var alpha = Mathf.Clamp01(radius + .5f - Mathf.Sqrt(dx * dx + dy * dy));
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255));
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(.5f, .5f), 100, 0,
+                SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
         }
 
         public Text Label(Transform parent, string value, float x, float y, float width, float height,
@@ -81,9 +117,9 @@ namespace Perimeter
             input.contentType = password ? InputField.ContentType.Password : InputField.ContentType.Standard;
             input.asteriskChar = '•';
             input.characterLimit = limit;
-            input.text = initial ?? "";
             if (!string.IsNullOrEmpty(placeholder))
                 input.placeholder = Label(field, placeholder, 12, 0, width - 24, height, 15, Hex("#A8B4B5"));
+            input.text = initial ?? "";
             return input;
         }
     }

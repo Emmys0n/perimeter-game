@@ -3,7 +3,7 @@ name: Perimeter release
 on:
   push:
     branches:
-      - release/web-updates
+      - release
   workflow_dispatch:
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   package:
     name: Package WebGL and server
-    if: github.ref == 'refs/heads/release/web-updates'
+    if: github.ref == 'refs/heads/release'
     runs-on: [self-hosted, linux, x64, unity-webgl]
     timeout-minutes: 45
     steps:

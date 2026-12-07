@@ -71,11 +71,11 @@ map $http_upgrade $perimeter_connection {
 
 ## GitHub Actions
 
-[Perimeter release](../.github/workflows/perimeter-release.yml) запускается при каждом пуше в `release/web-updates`. Для повторного запуска вручную выберите ту же ветку. Джоба `package` собирает архив Unity WebGL и ASP.NET Core, а `deploy` передаёт архив серверу через SSH.
+[Perimeter release](../.github/workflows/perimeter-release.yml) запускается при каждом пуше в `release`. Для повторного запуска вручную выберите ту же ветку. Джоба `package` собирает архив Unity WebGL и ASP.NET Core, а `deploy` передаёт архив серверу через SSH.
 
 В **Settings → Secrets and variables → Actions → Variables** добавьте переменную репозитория `PERIMETER_UNITY_EDITOR` с путём к исполняемому файлу Unity. Сборку выполняет отдельный Linux x64 runner с меткой `unity-webgl`, активированной Unity **6000.5.8f1**, модулем **Web Build Support** и **.NET 10 SDK**.
 
-В **Settings → Environments → production** разрешите выкладку из `release/web-updates`. Для выкладки сразу после сборки оставьте обязательное ручное подтверждение выключенным. Добавьте переменные окружения:
+В **Settings → Environments → production** разрешите выкладку из `release`. Для выкладки сразу после сборки оставьте обязательное ручное подтверждение выключенным. Добавьте переменные окружения:
 
 - `PERIMETER_SSH_HOST` — `84.21.166.182`.
 - `PERIMETER_SSH_PORT` — `2222`.

@@ -10,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddAccountServices();
 builder.Services.AddSingleton<ICosmeticCatalog, CosmeticCatalog>();
 builder.Services.AddSingleton<ICosmeticStore, SqliteCosmeticStore>();
+builder.Services.AddSingleton<CosmeticService>();
 builder.Services.AddSingleton<IRoomStore, SqliteRoomStore>();
 builder.Services.AddSingleton<IBoardRulesCatalog, BoardRulesCatalog>();
 builder.Services.AddSingleton<IDiceSource, RandomDiceSource>();

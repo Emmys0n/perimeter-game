@@ -15,7 +15,7 @@ internal sealed partial class ClassicMatch
     {
         if (Current.Balance < payment.Amount) return "insufficient_funds";
         foreach (var charge in payment.Charges)
-            TransferPayment(charge.Amount, Current.Position, charge.CreditorSeat, payment.Purpose);
+            TransferPayment(State.TurnIndex, charge.Amount, Current.Position, charge.CreditorSeat, payment.Purpose);
         switch (payment.Purpose)
         {
             case MatchDebtPurpose.ChanceFee:
@@ -30,21 +30,22 @@ internal sealed partial class ClassicMatch
         return null;
     }
 
-    private void TransferPayment(int amount, int position, int? creditorSeat, MatchDebtPurpose purpose)
+    private void TransferPayment(int playerIndex, int amount, int position, int? creditorSeat, MatchDebtPurpose purpose)
     {
-        UpdateCurrent(Current with { Balance = Current.Balance - amount });
+        var player = State.Players[playerIndex];
+        State.Players[playerIndex] = player with { Balance = player.Balance - amount };
         if (creditorSeat is { } seat)
         {
             var index = FindActivePlayer(seat);
             if (index < 0) return;
             var creditor = State.Players[index];
             State.Players[index] = creditor with { Balance = creditor.Balance + amount };
-            Log(purpose == MatchDebtPurpose.ChancePayment ? "chance_payment" : "rent", amount, position);
+            AddEvent(new MatchEvent(purpose == MatchDebtPurpose.ChancePayment ? "chance_payment" : "rent", player.Seat, position, amount));
         }
         else if (purpose == MatchDebtPurpose.BoardFee)
         {
             if (corner == "jackpot") State = State with { Jackpot = State.Jackpot + amount };
-            Log("board_fee", amount, position);
+            AddEvent(new MatchEvent("board_fee", player.Seat, position, amount));
         }
     }
 

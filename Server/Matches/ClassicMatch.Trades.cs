@@ -62,7 +62,7 @@ internal sealed partial class ClassicMatch
         };
         RemoveTrade(trade.Id);
         AddEvent(new MatchEvent("trade", recipient.Seat, recipient.Position, 0));
-        if (trade.Involves(Current.Seat)) CollectFromCurrent();
+        if (trade.Involves(Current.Seat)) CollectFromPlayer(State.TurnIndex);
         return null;
     }
 

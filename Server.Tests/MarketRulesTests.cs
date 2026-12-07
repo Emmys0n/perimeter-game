@@ -183,6 +183,74 @@ public sealed class MarketRulesTests
     }
 
     [TestMethod]
+    public void AuctionWaitsForAnExplicitAnswerFromEveryEligiblePlayerEvenWithoutCash()
+    {
+        var state = WithOffer().State;
+        state.Players[1] = state.Players[1] with { Balance = 0 };
+        state.Players[2] = state.Players[2] with { Balance = 0 };
+        var match = Create(state);
+        Assert.IsNull(match.Act(0, MatchAction.End, UnexpectedRoll));
+
+        var resumed = Create(JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(match.State))!);
+        Assert.AreEqual(MatchPhase.Auction, resumed.State.Phase);
+        Assert.AreEqual(1, resumed.State.Auction!.BidderSeat);
+        Assert.AreEqual(new MatchEvent("auction_offer", 1, 1, 700), resumed.State.LastEvent);
+        Assert.AreEqual("insufficient_funds", resumed.Act(1, MatchAction.AuctionBid, UnexpectedRoll));
+        Assert.AreEqual(1, resumed.State.Auction.BidderSeat);
+        Assert.IsNull(resumed.Act(1, MatchAction.AuctionPass, UnexpectedRoll));
+        Assert.AreEqual(2, resumed.State.Auction.BidderSeat);
+        Assert.AreEqual(700, resumed.State.Auction.NextBid);
+        Assert.IsNull(resumed.Act(2, MatchAction.AuctionPass, UnexpectedRoll));
+        Assert.IsNull(resumed.State.Auction);
+        Assert.HasCount(0, resumed.State.Properties);
+    }
+
+    [TestMethod]
+    public void BidderCanSellAndMortgageOwnAssetsWithoutEndingOrTakingOverTheTurn()
+    {
+        var state = WithOffer().State;
+        state.Players[1] = state.Players[1] with { Balance = 0 };
+        var match = Create(state with { Properties = [new(6, 1, Level: 1), new(11, 0)] });
+        Assert.IsNull(match.Act(0, MatchAction.End, UnexpectedRoll));
+
+        Assert.AreEqual("auction_in_progress", match.Act(0, MatchAction.Mortgage, UnexpectedRoll, 11));
+        Assert.AreEqual("invalid_mortgage", match.Act(1, MatchAction.Mortgage, UnexpectedRoll, 11));
+        Assert.IsNull(match.Act(1, MatchAction.SellBranch, UnexpectedRoll, 6));
+        Assert.AreEqual(new MatchEvent("sell_branch", 1, 6, 250), match.State.LastEvent);
+        Assert.AreEqual("insufficient_funds", match.Act(1, MatchAction.AuctionBid, UnexpectedRoll));
+        Assert.IsNull(match.Act(1, MatchAction.Mortgage, UnexpectedRoll, 6));
+        Assert.AreEqual(new MatchEvent("mortgage", 1, 6, 500), match.State.LastEvent);
+        Assert.AreEqual(750, match.State.Players[1].Balance);
+        Assert.AreEqual(16000, match.State.Players[0].Balance);
+        Assert.AreEqual(0, match.State.TurnIndex);
+        Assert.AreEqual(1, match.State.Auction!.BidderSeat);
+        Assert.AreEqual(700, match.State.Auction.NextBid);
+
+        Assert.IsNull(match.Act(1, MatchAction.AuctionBid, UnexpectedRoll));
+        Assert.AreEqual("auction_in_progress", match.Act(1, MatchAction.Redeem, UnexpectedRoll, 6));
+        Assert.IsNull(match.Act(2, MatchAction.AuctionPass, UnexpectedRoll));
+        Assert.AreEqual(50, match.State.Players[1].Balance);
+        Assert.AreEqual(new PropertyOwner(1, 1), match.State.Properties.Single(property => property.Position == 1));
+    }
+
+    [TestMethod]
+    public void BidderMayConfirmAnOutstandingDebtAndThenBid()
+    {
+        var state = WithOffer().State;
+        state.Players[1] = state.Players[1] with { Balance = 900 };
+        var match = Create(state with { Debts = [new(1, 0, 1, 150, 5, MatchDebtPurpose.Rent)] });
+        Assert.IsNull(match.Act(0, MatchAction.End, UnexpectedRoll));
+        Assert.AreEqual(1, match.State.Auction!.BidderSeat);
+        Assert.AreEqual("insufficient_funds", match.Act(1, MatchAction.AuctionBid, UnexpectedRoll));
+        Assert.IsNull(match.Act(1, MatchAction.Pay, UnexpectedRoll));
+        Assert.HasCount(0, match.State.Debts!);
+        Assert.AreEqual(750, match.State.Players[1].Balance);
+        Assert.AreEqual(16150, match.State.Players[0].Balance);
+        Assert.AreEqual(0, match.State.TurnIndex);
+        Assert.IsNull(match.Act(1, MatchAction.AuctionBid, UnexpectedRoll));
+    }
+
+    [TestMethod]
     [DataRow(1, 250)]
     [DataRow(2, 500)]
     [DataRow(3, 1000)]

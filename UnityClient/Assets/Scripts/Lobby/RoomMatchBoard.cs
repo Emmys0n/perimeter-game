@@ -244,13 +244,14 @@ namespace Perimeter
                         ui.Label(card, RoomScreen.Message("trade_branches"), 14, 213, size - 28, 24, 13, muted);
                 }
 
-                if (viewer != null && owner?.seat == viewer.seat && room.game.turnSeat == viewer.seat &&
-                    room.game.phase is not ("finished" or "auction"))
+                var auction = room.game.phase == "auction";
+                var activeSeat = auction ? room.game.auction?.bidderSeat : room.game.turnSeat;
+                if (viewer != null && owner?.seat == viewer.seat && activeSeat == viewer.seat && room.game.phase != "finished")
                 {
                     var value = Mathf.Max(1, cell.Price / 2);
                     var action = owner.mortgaged ? "redeem" : "mortgage";
                     var title = owner.mortgaged ? "Выкупить · " : "Залог · ";
-                    var split = cell.BranchLimit > 0;
+                    var split = !auction && cell.BranchLimit > 0;
                     var actionWidth = split ? (size - 36) / 2 : size - 28;
                     var actions = ui.Box(card, "Действия клетки", 14, size - 40, size - 28, 34);
                     MoveButton(actions, room, skin, title + Thousands(value), action, 0, actionWidth,
@@ -400,7 +401,9 @@ namespace Perimeter
                 "roll" => $"{player} попадает на «{tile}»." + (last.amount > 0 ? $" За круг получает {Money(last.amount)}." : ""),
                 "buy" => $"{player} покупает «{tile}» за {Money(last.amount)}.",
                 "auction_start" => $"{player} отказывается от «{tile}». Стартовая ставка {Money(last.amount)}.",
+                "auction_offer" => $"{player} может сделать ставку {Money(last.amount)} за «{tile}».",
                 "auction_bid" => $"{player} предлагает {Money(last.amount)} за «{tile}».",
+                "auction_debt_paid" => $"{player} погашает долг {Money(last.amount)} перед ставкой.",
                 "auction_pass" => $"{player} пасует на аукционе.",
                 "auction_win" => $"{player} выигрывает аукцион и покупает «{tile}» за {Money(last.amount)}.",
                 "auction_unsold" => $"Торги по «{tile}» завершились без ставок.",

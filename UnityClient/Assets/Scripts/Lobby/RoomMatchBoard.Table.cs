@@ -14,6 +14,7 @@ namespace Perimeter
         private int selectedPlayer = -1;
         private int seenIncoming;
         private bool confirmForfeit;
+        private (int Position, int Price)? shownAuctionOffer;
         private InputField chatInput;
         private ScrollRect feedScroll;
         private bool restoreChatFocus;
@@ -40,6 +41,7 @@ namespace Perimeter
             selectedCell = selectedPlayer = -1;
             seenIncoming = 0;
             confirmForfeit = false;
+            shownAuctionOffer = null;
             section = TableSection.Feed;
             chatDraft = "";
             pendingChat = null;
@@ -59,6 +61,20 @@ namespace Perimeter
             }
             if (section == TableSection.Trade && !tradeScreen.CanDisplay(room))
                 section = TableSection.Feed;
+            var auction = room.game.auction;
+            if (auction != null && auction.bidderSeat == room.viewerSeat)
+            {
+                var offer = (auction.position, auction.nextBid);
+                if (shownAuctionOffer != offer)
+                {
+                    shownAuctionOffer = offer;
+                    selectedCell = selectedPlayer = -1;
+                    section = TableSection.Feed;
+                    feedPosition = 0;
+                }
+                return;
+            }
+            shownAuctionOffer = null;
             if (room.game.phase == "auction") return;
 
             var incoming = IncomingTrade(room);
@@ -295,8 +311,12 @@ namespace Perimeter
 
         private float DrawAuction(RectTransform content, float width, RoomSnapshot room, BoardSkin skin, BoardDefinition board, bool busy)
         {
-            const float height = 132;
             var auction = room.game.auction;
+            var bidder = Array.Find(room.game.players, player => player.seat == room.viewerSeat);
+            var shortfall = Math.Max(0, auction.nextBid - bidder.balance);
+            var locked = shortfall > 0 || bidder.debt > 0;
+            var actionsY = locked ? 105 : 85;
+            var height = actionsY + (bidder.debt > 0 ? 86 : 47);
             var palette = skin.Palette;
             var card = ui.Surface(content, "Аукцион", 0, 0, width, height, Hex(palette.turn));
             var property = skin.CellName(board.Cells[auction.position]);
@@ -304,12 +324,22 @@ namespace Perimeter
                 Hex(palette.accent), FontStyle.Bold));
             var leading = auction.highestBid > 0 ? "Лидирует " + PlayerName(room, auction.highestSeat) + " · " + Money(auction.highestBid)
                 : "Стартовая цена " + Money(auction.nextBid);
-            ui.Label(card, leading, 12, 36, width - 24, 43, 14, Hex(palette.ink));
+            ui.Label(card, leading, 12, 36, width - 24, 25, 14, Hex(palette.ink));
+            if (locked)
+            {
+                var status = bidder.debt > 0 ? "Перед ставкой погасите долг." : "Для ставки не хватает " + Money(shortfall) + ".";
+                ui.Label(card, status + "\nНажмите на свою клетку, чтобы заложить её или продать филиал.",
+                    12, 63, width - 24, 37, 13, Hex(palette.muted), alignment: TextAnchor.UpperLeft);
+            }
             var actionWidth = (width - 32) / 2;
-            var actions = ui.Box(card, "Действия на аукционе", 12, 85, width - 24, 36);
-            MoveButton(actions, room, skin, "Ставка " + Money(auction.nextBid), "auction-bid", 0, actionWidth, !busy);
+            var actions = ui.Box(card, "Действия на аукционе", 12, actionsY, width - 24, 36);
+            MoveButton(actions, room, skin, "Ставка " + Money(auction.nextBid), "auction-bid", 0, actionWidth, !busy,
+                locked: locked);
             var pass = ui.Box(actions, "Пропустить", actionWidth + 8, 0, actionWidth, 36);
             MoveButton(pass, room, skin, "Отказаться", "auction-pass", 0, actionWidth, !busy, secondary: true);
+            if (bidder.debt > 0)
+                MoveButton(actions, room, skin, "Погасить долг · " + Money(bidder.debt), "pay", 41, width - 24, !busy,
+                    secondary: true, locked: bidder.balance < bidder.debt);
             return height + 8;
         }
 
@@ -481,7 +511,7 @@ namespace Perimeter
                 ("Шанс", market ? "Выпавшее событие нужно подтвердить. Если карточка требует оплаты, на кнопке будет показана точная сумма." : "На этой клетке может выпасть случайное событие."),
                 ("Тюрьма", $"{prison} В свой ход можно выкупиться за {Money(economy.jailFee)} или бросить на дубль. После третьей неудачной попытки нужно оплатить выход."),
                 ("Платежи и аукцион", market
-                    ? "Кнопка «Заплатить» доступна, когда хватает денег на всю сумму. Для оплаты можно заложить свои клетки или получить деньги по сделке. Если вы отказались от покупки, другим игрокам предлагают клетку на 100к дороже. Каждая принятая ставка повышает следующую на 100к."
+                    ? "Для оплаты нужна вся сумма. После отказа от покупки другим игрокам предлагают клетку на 100к дороже. На аукционе можно заложить свою клетку, продать филиал или отказаться. Каждая принятая ставка повышает следующую на 100к."
                     : "Свободную клетку можно купить при остановке на ней."),
                 ("Клетки и сделки", market
                     ? "За ход можно построить один филиал в каждой полной группе. Начинайте с компаний с меньшим уровнем. Перед обменом продайте все свои филиалы в группе."

@@ -10,12 +10,25 @@ internal sealed partial class ClassicMatch
         AdvanceAuction(auction, State.TurnIndex);
     }
 
-    private string? ActOnAuction(int playerIndex, MatchAction action)
+    private string? ActOnAuction(int playerIndex, MatchAction action, int? position)
     {
-        if (action is not (MatchAction.AuctionBid or MatchAction.AuctionPass)) return "auction_in_progress";
         var auction = State.Auction!;
         var player = State.Players[playerIndex];
-        if (player.Seat != auction.BidderSeat) return "not_auction_bidder";
+        if (player.Seat != auction.BidderSeat)
+            return action is MatchAction.AuctionBid or MatchAction.AuctionPass ? "not_auction_bidder" : "auction_in_progress";
+        if (action is MatchAction.Mortgage or MatchAction.Redeem)
+            return ChangeMortgage(playerIndex, position, action == MatchAction.Mortgage);
+        if (action == MatchAction.SellBranch) return SellBranch(playerIndex, position);
+        if (action == MatchAction.Pay)
+        {
+            var debt = Debts.Where(item => item.Seat == player.Seat).Sum(item => item.Amount);
+            if (debt == 0) return "invalid_match_action";
+            if (player.Balance < debt) return "insufficient_funds";
+            SettleDebts(playerIndex);
+            AddEvent(new MatchEvent("auction_debt_paid", player.Seat, auction.Position, debt));
+            return null;
+        }
+        if (action is not (MatchAction.AuctionBid or MatchAction.AuctionPass)) return "auction_in_progress";
         if (action == MatchAction.AuctionBid)
         {
             if (player.Balance < auction.NextBid || Debts.Any(debt => debt.Seat == player.Seat)) return "insufficient_funds";
@@ -52,8 +65,8 @@ internal sealed partial class ClassicMatch
         {
             var player = State.Players[(after + offset) % State.Players.Length];
             if (player.Eliminated || player.Seat == auction.HighestSeat || auction.PassedSeats.Contains(player.Seat)) continue;
-            if (player.Balance < auction.NextBid || Debts.Any(debt => debt.Seat == player.Seat)) continue;
             State = State with { Phase = MatchPhase.Auction, Auction = auction with { BidderSeat = player.Seat } };
+            AddEvent(new MatchEvent("auction_offer", player.Seat, auction.Position, auction.NextBid));
             return;
         }
 

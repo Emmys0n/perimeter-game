@@ -30,7 +30,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
             return null;
         }
 
-        if (State.Auction != null) return ActOnAuction(playerIndex, action);
+        if (State.Auction != null) return ActOnAuction(playerIndex, action, position);
         if (playerIndex != State.TurnIndex) return "not_your_turn";
         switch (action)
         {
@@ -66,11 +66,11 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
                 return null;
             case MatchAction.Mortgage:
             case MatchAction.Redeem:
-                return ChangeMortgage(position, action == MatchAction.Mortgage);
+                return ChangeMortgage(playerIndex, position, action == MatchAction.Mortgage);
             case MatchAction.Improve:
                 return ImproveProperty(position);
             case MatchAction.SellBranch:
-                return SellBranch(position);
+                return SellBranch(playerIndex, position);
             default:
                 return "invalid_match_action";
         }
@@ -161,7 +161,7 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
     private string? PayRequiredJailFee()
     {
         if (Current.Balance < options.JailFee) return "insufficient_funds";
-        TransferPayment(options.JailFee, Current.Position, null, MatchDebtPurpose.Jail);
+        TransferPayment(State.TurnIndex, options.JailFee, Current.Position, null, MatchDebtPurpose.Jail);
         Log("jail_fee", options.JailFee);
         BeginReleaseMove();
         return null;
@@ -346,20 +346,21 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         RepeatRoll = false
     };
 
-    private string? ChangeMortgage(int? position, bool mortgage)
+    private string? ChangeMortgage(int playerIndex, int? position, bool mortgage)
     {
+        var player = State.Players[playerIndex];
         var index = Array.FindIndex(State.Properties, property =>
-            property.Position == position && property.Seat == Current.Seat && property.Mortgaged != mortgage);
+            property.Position == position && property.Seat == player.Seat && property.Mortgaged != mortgage);
         if (index < 0) return "invalid_mortgage";
 
         var property = State.Properties[index];
         var value = Math.Max(1, board[property.Position].Price / 2);
-        if (!mortgage && Current.Balance < value) return "insufficient_funds";
+        if (!mortgage && player.Balance < value) return "insufficient_funds";
 
         State.Properties[index] = property with { Mortgaged = mortgage };
-        UpdateCurrent(Current with { Balance = Current.Balance + (mortgage ? value : -value) });
-        Log(mortgage ? "mortgage" : "redeem", value, property.Position);
-        CollectFromCurrent();
+        State.Players[playerIndex] = player with { Balance = player.Balance + (mortgage ? value : -value) };
+        AddEvent(new MatchEvent(mortgage ? "mortgage" : "redeem", player.Seat, property.Position, value));
+        CollectFromPlayer(playerIndex);
         return null;
     }
 
@@ -380,24 +381,25 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         return null;
     }
 
-    private string? SellBranch(int? position)
+    private string? SellBranch(int playerIndex, int? position)
     {
-        var index = Array.FindIndex(State.Properties, property => property.Position == position && property.Seat == Current.Seat);
+        var player = State.Players[playerIndex];
+        var index = Array.FindIndex(State.Properties, property => property.Position == position && property.Seat == player.Seat);
         if (index < 0) return "invalid_branch_sale";
         var property = State.Properties[index];
         var amount = BranchRules.SalePrice(board[property.Position], property);
         if (amount == 0) return "invalid_branch_sale";
         State.Properties[index] = property with { Level = property.Level - 1 };
-        UpdateCurrent(Current with { Balance = Current.Balance + amount });
-        Log("sell_branch", amount, property.Position);
-        CollectFromCurrent();
+        State.Players[playerIndex] = player with { Balance = player.Balance + amount };
+        AddEvent(new MatchEvent("sell_branch", player.Seat, property.Position, amount));
+        CollectFromPlayer(playerIndex);
         return null;
     }
 
-    private void CollectFromCurrent()
+    private void CollectFromPlayer(int playerIndex)
     {
-        SettleDebts();
-        if (State.Phase == MatchPhase.End && Current.ReleaseRoll is { } saved && !WaitingForJailPayment)
+        SettleDebts(playerIndex);
+        if (playerIndex == State.TurnIndex && State.Phase == MatchPhase.End && Current.ReleaseRoll is { } saved && !WaitingForJailPayment)
             ReleaseAndMove(saved);
     }
 
@@ -419,21 +421,24 @@ internal sealed partial class ClassicMatch(IReadOnlyList<TileRule> board, MatchO
         }
     }
 
-    private void SettleDebts()
+    private void SettleDebts() => SettleDebts(State.TurnIndex);
+
+    private void SettleDebts(int playerIndex)
     {
-        if (Debts.Length == 0 || Current.Balance == 0) return;
+        if (Debts.Length == 0 || State.Players[playerIndex].Balance == 0) return;
 
         var outstanding = new List<MatchDebt>(Debts.Length);
         foreach (var debt in Debts)
         {
-            if (debt.Seat != Current.Seat || Current.Balance == 0)
+            var player = State.Players[playerIndex];
+            if (debt.Seat != player.Seat || player.Balance == 0)
             {
                 outstanding.Add(debt);
                 continue;
             }
 
-            var payment = Math.Min(Current.Balance, debt.Amount);
-            TransferPayment(payment, debt.Position, debt.CreditorSeat, debt.Purpose);
+            var payment = Math.Min(player.Balance, debt.Amount);
+            TransferPayment(playerIndex, payment, debt.Position, debt.CreditorSeat, debt.Purpose);
             if (payment < debt.Amount) outstanding.Add(debt with { Amount = debt.Amount - payment });
         }
         State = State with { Debts = outstanding.ToArray() };

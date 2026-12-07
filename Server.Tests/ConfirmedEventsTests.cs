@@ -57,18 +57,61 @@ public sealed class ConfirmedEventsTests
     }
 
     [TestMethod]
-    public void BirthdayCollectsUpToFiveHundredFromEachActiveOpponent()
+    public void BirthdayWaitsForEachOpponentAndPreservesTheTurnAndBalancesUntilConfirmation()
     {
         var state = ClassicMatch.Create([new(0, 0), new(1, 0), new(2, 1), new(3, 2), new(4, 3)], Options);
         state.Players[0] = state.Players[0] with { Position = 4 };
         state.Players[3] = state.Players[3] with { Balance = 200 };
         state.Players[4] = state.Players[4] with { Eliminated = true };
-        var match = Draw("birthday", state: state);
+        var match = Draw("birthday", state: state with { Properties = [new(1, 3)] });
         Assert.AreEqual(500, match.State.PendingEvent!.Amount);
-        CollectionAssert.AreEqual(new[] { 16000, 16000, 16000, 200, 16000 }, Balances(match));
         Assert.IsNull(match.Act(0, MatchAction.ConfirmEvent, NoRoll));
-        CollectionAssert.AreEqual(new[] { 16700, 16000, 15500, 0, 16000 }, Balances(match));
-        Assert.AreEqual(700, match.State.LastEvent!.Amount);
+        Assert.AreEqual(MatchPhase.Payment, match.State.Phase);
+        Assert.AreEqual(0, match.State.TurnIndex);
+        Assert.AreEqual(2, match.State.ActionSeat);
+        Assert.AreEqual("not_your_turn", match.Act(0, MatchAction.End, NoRoll));
+        Assert.AreEqual("not_your_turn", match.Act(3, MatchAction.Pay, NoRoll));
+        CollectionAssert.AreEqual(new[] { 16000, 16000, 16000, 200, 16000 }, Balances(match));
+        Assert.IsNull(match.Act(2, MatchAction.Pay, NoRoll));
+
+        var resumed = Create(JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(match.State))!);
+        Assert.AreEqual(3, resumed.State.ActionSeat);
+        Assert.AreEqual(500, resumed.State.PaymentDue!.Amount);
+        Assert.AreEqual("not_your_turn", resumed.Act(2, MatchAction.Pay, NoRoll));
+        Assert.AreEqual("insufficient_funds", resumed.Act(3, MatchAction.Pay, NoRoll));
+        CollectionAssert.AreEqual(new[] { 16500, 16000, 15500, 200, 16000 }, Balances(resumed));
+        Assert.IsNull(resumed.Act(3, MatchAction.Mortgage, NoRoll, 1));
+        Assert.AreEqual(500, resumed.State.Players[3].Balance);
+        Assert.AreEqual(16500, resumed.State.Players[0].Balance);
+        Assert.IsNull(resumed.Act(3, MatchAction.Pay, NoRoll));
+        CollectionAssert.AreEqual(new[] { 17000, 16000, 15500, 0, 16000 }, Balances(resumed));
+        Assert.AreEqual(MatchPhase.End, resumed.State.Phase);
+        Assert.AreEqual(0, resumed.State.ActionSeat);
+    }
+
+    [TestMethod]
+    public void GivingUpRemovesThePlayersUnpaidGiftsAndKeepsTheQueueUsable()
+    {
+        var match = Draw("birthday");
+        Assert.IsNull(match.Act(0, MatchAction.ConfirmEvent, NoRoll));
+        Assert.IsNull(match.Act(1, MatchAction.Forfeit, NoRoll));
+        Assert.AreEqual(2, match.State.ActionSeat);
+        Assert.AreEqual(16000, match.State.Players[0].Balance);
+        Assert.IsNull(match.Act(2, MatchAction.Pay, NoRoll));
+        Assert.AreEqual(16500, match.State.Players[0].Balance);
+        Assert.AreEqual(MatchPhase.End, match.State.Phase);
+    }
+
+    [TestMethod]
+    public void BirthdayRecipientForfeitCancelsEveryUnpaidGift()
+    {
+        var match = Draw("birthday");
+        Assert.IsNull(match.Act(0, MatchAction.ConfirmEvent, NoRoll));
+        Assert.IsNull(match.Act(0, MatchAction.Forfeit, NoRoll));
+        Assert.IsNull(match.State.PaymentDue);
+        Assert.AreEqual(MatchPhase.Start, match.State.Phase);
+        Assert.AreEqual(1, match.State.ActionSeat);
+        CollectionAssert.AreEqual(new[] { 0, 16000, 16000 }, Balances(match));
     }
 
     [TestMethod]
@@ -128,7 +171,7 @@ public sealed class ConfirmedEventsTests
     }
 
     [TestMethod]
-    public void JailCardMovesOnlyOnConfirmationAndEndsTheTurn()
+    public void JailCardMovesOnConfirmationAndWaitsForTheEndOfTheTurn()
     {
         var match = Draw("jail");
         Assert.AreEqual(7, match.State.Players[0].Position);
@@ -136,7 +179,11 @@ public sealed class ConfirmedEventsTests
         Assert.IsNull(match.Act(0, MatchAction.ConfirmEvent, NoRoll));
         Assert.AreEqual(10, match.State.Players[0].Position);
         Assert.IsTrue(match.State.Players[0].Jailed);
+        Assert.AreEqual(0, match.State.TurnIndex);
+        Assert.AreEqual(MatchPhase.End, match.State.Phase);
+        Assert.IsNull(match.Act(0, MatchAction.End, NoRoll));
         Assert.AreEqual(1, match.State.TurnIndex);
+        Assert.AreEqual(MatchPhase.Start, match.State.Phase);
     }
 
     [TestMethod]
@@ -153,6 +200,7 @@ public sealed class ConfirmedEventsTests
 
         for (var seat = 1; seat <= 2; seat++)
         {
+            Assert.IsNull(match.Act(seat, MatchAction.Start, NoRoll));
             Assert.IsNull(match.Act(seat, MatchAction.Roll, Three));
             Assert.IsNull(match.Act(seat, MatchAction.End, NoRoll));
         }

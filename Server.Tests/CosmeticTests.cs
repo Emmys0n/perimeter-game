@@ -143,13 +143,14 @@ public sealed class CosmeticTests
     }
 
     [TestMethod]
-    public void RollKeepsItsAuthorWhenSecondDoublePassesTheTurn()
+    public void RollKeepsItsAuthorWhenSecondDoubleIsConfirmedAndPlayerEndsTheTurn()
     {
         var boards = new BoardRulesCatalog();
         var members = new[] { new RoomMember(1, "Host", 0, true, true), new RoomMember(2, "Guest", 1, true, true) };
         var room = new Room("TESTROOM", 1, "free", "city", "park", "compact", MatchOptions.Default,
             null, null, 0, members);
         Assert.IsNull(room.Start(1));
+        Assert.IsNull(room.Play(1, room.Revision, MatchAction.Start, boards, () => throw new AssertFailedException()));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, boards, () => new DiceRoll(3, 3)));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Buy, boards, () => throw new AssertFailedException()));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, boards, () => new DiceRoll(1, 1)));
@@ -157,6 +158,8 @@ public sealed class CosmeticTests
         Assert.AreEqual("jail_double", pending.PendingEvent!.Kind);
         Assert.AreEqual(0, pending.TurnSeat);
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.ConfirmEvent, boards, () => throw new AssertFailedException()));
+        Assert.AreEqual("end", room.Snapshot(2).Game!.Phase);
+        Assert.IsNull(room.Play(1, room.Revision, MatchAction.End, boards, () => throw new AssertFailedException()));
         var game = room.Snapshot(2).Game!;
         Assert.AreEqual(0, game.LastRollSeat);
         Assert.AreEqual(1, game.TurnSeat);

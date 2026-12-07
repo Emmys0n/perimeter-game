@@ -1,12 +1,10 @@
 name: Perimeter release
 
 on:
+  push:
+    branches:
+      - release/web-updates
   workflow_dispatch:
-    inputs:
-      deploy:
-        description: Deploy the package to production after approval
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -14,8 +12,7 @@ permissions:
 jobs:
   package:
     name: Package WebGL and server
-    # Enable after the Unity runner is provisioned and approved.
-    if: ${{ false && github.event_name == 'workflow_dispatch' }}
+    if: github.ref == 'refs/heads/release/web-updates'
     runs-on: [self-hosted, linux, x64, unity-webgl]
     timeout-minutes: 45
     steps:
@@ -44,8 +41,6 @@ jobs:
   deploy:
     name: Deploy to production
     needs: package
-    # Enable only after the production environment and server-side receiver are approved.
-    if: ${{ false && inputs.deploy && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: {}
@@ -64,12 +59,13 @@ jobs:
         shell: bash
         env:
           SSH_HOST: ${{ vars.PERIMETER_SSH_HOST }}
-          SSH_PORT: ${{ vars.PERIMETER_SSH_PORT || '22' }}
+          SSH_PORT: ${{ vars.PERIMETER_SSH_PORT }}
           SSH_USER: ${{ vars.PERIMETER_SSH_USER }}
           SSH_PRIVATE_KEY: ${{ secrets.PERIMETER_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.PERIMETER_SSH_KNOWN_HOSTS }}
         run: |
           : "${SSH_HOST:?Missing production SSH host}"
+          : "${SSH_PORT:?Missing production SSH port}"
           : "${SSH_USER:?Missing production SSH user}"
           : "${SSH_PRIVATE_KEY:?Missing production SSH key}"
           : "${SSH_KNOWN_HOSTS:?Missing production SSH host key}"

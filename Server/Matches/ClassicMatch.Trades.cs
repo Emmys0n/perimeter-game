@@ -7,6 +7,7 @@ internal sealed partial class ClassicMatch
     public string? ProposeTrade(int seat, int target, TradeSide offer, TradeSide request)
     {
         if (State.Phase == MatchPhase.Finished) return "match_finished";
+        if (State.Auction != null) return "auction_in_progress";
         if (seat == target) return "invalid_trade";
         if (PendingTrades.Any(trade => trade.FromSeat == seat && trade.ToSeat == target))
             return "trade_already_pending";
@@ -29,6 +30,7 @@ internal sealed partial class ClassicMatch
     public string? ResolveTrade(int seat, int id, bool accept)
     {
         if (State.Phase == MatchPhase.Finished) return "match_finished";
+        if (State.Auction != null) return "auction_in_progress";
         var trade = Array.Find(PendingTrades, proposal => proposal.Id == id && proposal.Involves(seat));
         if (trade == null) return "trade_not_found";
         if (!accept)
@@ -60,7 +62,7 @@ internal sealed partial class ClassicMatch
         };
         RemoveTrade(trade.Id);
         AddEvent(new MatchEvent("trade", recipient.Seat, recipient.Position, 0));
-        if (trade.Involves(Current.Seat)) CollectFromCurrent();
+        if (trade.Involves(Current.Seat)) CollectFromPlayer(State.TurnIndex);
         return null;
     }
 
@@ -70,6 +72,9 @@ internal sealed partial class ClassicMatch
         var sender = State.Players[fromIndex];
         var recipient = State.Players[toIndex];
         if (!Owns(sender.Seat, offer.Properties) || !Owns(recipient.Seat, request.Properties)) return "trade_property_changed";
+        if (marketRules && State.Properties.Any(property =>
+            (offer.Properties.Contains(property.Position) || request.Properties.Contains(property.Position)) &&
+            BranchRules.HasBranchesInGroup(board, State.Properties, property))) return "trade_branches";
         if (sender.Balance < offer.Cash || recipient.Balance < request.Cash) return "insufficient_funds";
 
         var offered = Value(offer);

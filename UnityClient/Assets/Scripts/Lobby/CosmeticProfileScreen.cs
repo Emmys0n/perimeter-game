@@ -16,6 +16,7 @@ namespace Perimeter
         private readonly BoardTileView tiles;
         private readonly BoardDefinition board;
         private readonly BoardSkin skin;
+        private readonly AudioSource boxAudio;
         private readonly Action<IEnumerator> run;
         private readonly Action changed;
         private RectTransform root;
@@ -31,13 +32,15 @@ namespace Perimeter
         private string notice;
         private CosmeticRarity rewardRarity;
         private CosmeticProfile profile;
+        private StarterBoxReel reel;
 
         public CosmeticProfileScreen(PrototypeUi ui, IPlayerCosmeticsApi api, IMatchCosmeticCatalog catalog,
-            IBoardCatalog boards, IBoardSkinCatalog skins, Action<IEnumerator> run, Action changed)
+            IBoardCatalog boards, IBoardSkinCatalog skins, AudioSource boxAudio, Action<IEnumerator> run, Action changed)
         {
             this.ui = ui;
             this.api = api;
             this.catalog = catalog;
+            this.boxAudio = boxAudio;
             this.run = run;
             this.changed = changed;
             board = boards.Load(BoardLayout.Perimeter, BoardDefinition.PerimeterRuleset);
@@ -63,6 +66,8 @@ namespace Perimeter
             profile = null;
             notice = null;
             rewardRarity = null;
+            reel = null;
+            boxAudio.Stop();
             busy = false;
             ClearView();
             inventoryOffset = 0;
@@ -76,6 +81,13 @@ namespace Perimeter
             var palette = skin.Palette;
             const float width = 866;
             root = ui.Surface(parent, "Кабинет", (size.x - width) / 2, 99, width, 516, InterfaceTheme.Panel);
+            if (reel != null)
+            {
+                reel.Draw(root);
+                Button("Назад", width - 142, 25, 118, false, true, () => { Close(); changed(); });
+                return;
+            }
+
             ui.Label(root, "Инвентарь", 24, 17, 473, 48, 28, Hex(palette.ink), FontStyle.Bold);
             ui.Label(root, login, 24, 65, 600, 31, 17, Hex(palette.muted));
             Button("Назад", width - 142, 25, 118, false, true, () => { Close(); changed(); });
@@ -134,7 +146,7 @@ namespace Perimeter
                 () => run(Change(new CosmeticSelection { dice = diceDraft, cells = cellDraft })));
 
             ui.Panel(root, "Разделитель", 24, 428, 818, 1, InterfaceTheme.Line);
-            Button($"Открыть «{catalog.StarterBoxName}» · {profile.starterBoxes}", 24, 450, 344, true,
+            Button(busy ? "Подождите…" : $"Открыть «{catalog.StarterBoxName}» · {profile.starterBoxes}", 24, 450, 344, true,
                 !busy && profile.starterBoxes > 0, () => run(Change(null, openBox: true)));
             ui.Label(root, profile.starterBoxes > 0
                     ? "Бесплатный случайный скин из оставшихся. Без повторов."
@@ -201,6 +213,17 @@ namespace Perimeter
             if (openBox && reply?.Payload == null)
                 yield return api.ReadCosmetics(result => reply = result);
             if (version != epoch) yield break;
+
+            if (openBox && reply?.Payload is { selection: not null, reward: { category: "cells" } } opened &&
+                catalog.StarterCells.FirstOrDefault(style => style.id == opened.reward.id) is { } prize)
+            {
+                reel = new StarterBoxReel(ui, catalog, prize, boxAudio, Time.unscaledTime);
+                RefreshView();
+                while (version == epoch && reel.Advance(Time.unscaledTime))
+                    yield return null;
+                if (version != epoch) yield break;
+                reel = null;
+            }
 
             busy = false;
             if (reply?.Payload?.selection != null)

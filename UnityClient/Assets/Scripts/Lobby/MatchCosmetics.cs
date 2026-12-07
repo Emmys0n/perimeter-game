@@ -18,6 +18,7 @@ namespace Perimeter
     {
         IReadOnlyList<DiceStyle> Dice { get; }
         IReadOnlyList<CellStyle> Cells { get; }
+        IReadOnlyList<CellStyle> StarterCells { get; }
         string StarterBoxName { get; }
         DiceStyle DiceFor(string id);
         CellStyle CellsFor(string id);
@@ -39,6 +40,7 @@ namespace Perimeter
 
         public IReadOnlyList<DiceStyle> Dice => data.dice;
         public IReadOnlyList<CellStyle> Cells { get; }
+        public IReadOnlyList<CellStyle> StarterCells => data.starterBox.cells;
         public string StarterBoxName => data.starterBox.name;
         public DiceStyle DiceFor(string id) => Dice.FirstOrDefault(style => style.id == id) ?? Dice[0];
         public CellStyle CellsFor(string id) => Cells.FirstOrDefault(style => style.id == id) ?? Cells[0];

@@ -19,15 +19,7 @@ internal sealed partial class ClassicMatch
         if (action is MatchAction.Mortgage or MatchAction.Redeem)
             return ChangeMortgage(playerIndex, position, action == MatchAction.Mortgage);
         if (action == MatchAction.SellBranch) return SellBranch(playerIndex, position);
-        if (action == MatchAction.Pay)
-        {
-            var debt = Debts.Where(item => item.Seat == player.Seat).Sum(item => item.Amount);
-            if (debt == 0) return "invalid_match_action";
-            if (player.Balance < debt) return "insufficient_funds";
-            SettleDebts(playerIndex);
-            AddEvent(new MatchEvent("auction_debt_paid", player.Seat, auction.Position, debt));
-            return null;
-        }
+        if (action is MatchAction.Pay or MatchAction.PayDebt) return PayDebt(playerIndex);
         if (action is not (MatchAction.AuctionBid or MatchAction.AuctionPass)) return "auction_in_progress";
         if (action == MatchAction.AuctionBid)
         {
@@ -82,11 +74,7 @@ internal sealed partial class ClassicMatch
 
         State = State with { Auction = null };
         if (Current.Eliminated) Advance();
-        else
-        {
-            AfterLanding();
-            if (State.Phase == MatchPhase.End) EndTurn();
-        }
+        else AfterLanding();
     }
 }
 

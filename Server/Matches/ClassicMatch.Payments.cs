@@ -4,18 +4,27 @@ namespace Perimeter.Server.Matches;
 
 internal sealed partial class ClassicMatch
 {
-    private void RequirePayment(MatchDebtPurpose purpose, MatchPaymentCharge[] charges, string? title = null)
+    private void RequirePayment(MatchDebtPurpose purpose, MatchPaymentCharge[] charges, string? title = null) =>
+        ShowPayment(new MatchPayment(purpose, charges, title));
+
+    private void ShowPayment(MatchPayment payment)
     {
-        var payment = new MatchPayment(purpose, charges, title);
-        State = State with { Phase = MatchPhase.Payment, PendingPayment = payment };
-        Log(purpose == MatchDebtPurpose.Rent ? "rent_due" : "payment_due", payment.Amount, title: title);
+        State = State with { Phase = MatchPhase.Payment, PendingPayment = payment, PendingRent = null };
+        var kind = payment.Purpose switch
+        {
+            MatchDebtPurpose.Rent => "rent_due",
+            MatchDebtPurpose.Birthday => "birthday_due",
+            _ => "payment_due"
+        };
+        AddEvent(new MatchEvent(kind, State.ActionSeat, Current.Position, payment.Amount, payment.Title,
+            RecipientSeat: payment.Purpose == MatchDebtPurpose.Birthday ? payment.ActiveCharges[0].CreditorSeat : null));
     }
 
-    private string? ConfirmPayment(MatchPayment payment)
+    private string? ConfirmPayment(int playerIndex, MatchPayment payment)
     {
-        if (Current.Balance < payment.Amount) return "insufficient_funds";
-        foreach (var charge in payment.Charges)
-            TransferPayment(State.TurnIndex, charge.Amount, Current.Position, charge.CreditorSeat, payment.Purpose);
+        if (State.Players[playerIndex].Balance < payment.Amount) return "insufficient_funds";
+        foreach (var charge in payment.ActiveCharges)
+            TransferPayment(playerIndex, charge.Amount, Current.Position, charge.CreditorSeat, payment.Purpose);
         switch (payment.Purpose)
         {
             case MatchDebtPurpose.ChanceFee:
@@ -25,22 +34,29 @@ internal sealed partial class ClassicMatch
                 Log("roulette_loss", payment.Amount);
                 break;
         }
-        State = State with { PendingPayment = null, PendingRent = null };
-        AfterLanding();
+        ContinuePayment(payment, payment.Charges.Where(charge => charge.PayerSeat != payment.PayerSeat).ToArray());
         return null;
     }
 
     private void TransferPayment(int playerIndex, int amount, int position, int? creditorSeat, MatchDebtPurpose purpose)
     {
+        var creditorIndex = creditorSeat is int seat ? FindActivePlayer(seat) : -1;
+        if (creditorSeat.HasValue && creditorIndex < 0) return;
+
         var player = State.Players[playerIndex];
         State.Players[playerIndex] = player with { Balance = player.Balance - amount };
-        if (creditorSeat is { } seat)
+        if (creditorIndex >= 0)
         {
-            var index = FindActivePlayer(seat);
-            if (index < 0) return;
-            var creditor = State.Players[index];
-            State.Players[index] = creditor with { Balance = creditor.Balance + amount };
-            AddEvent(new MatchEvent(purpose == MatchDebtPurpose.ChancePayment ? "chance_payment" : "rent", player.Seat, position, amount));
+            var creditor = State.Players[creditorIndex];
+            State.Players[creditorIndex] = creditor with { Balance = creditor.Balance + amount };
+            var kind = purpose switch
+            {
+                MatchDebtPurpose.Birthday => "birthday_paid",
+                MatchDebtPurpose.ChancePayment => "chance_payment",
+                _ => "rent"
+            };
+            AddEvent(new MatchEvent(kind, player.Seat, position, amount,
+                RecipientSeat: purpose == MatchDebtPurpose.Birthday ? creditorSeat : null));
         }
         else if (purpose == MatchDebtPurpose.BoardFee)
         {
@@ -49,19 +65,37 @@ internal sealed partial class ClassicMatch
         }
     }
 
-    private void RemovePaymentRecipient(int seat)
+    private void RemovePaymentParticipant(int seat)
     {
-        if (State.PaymentDue is not { } payment || !payment.Charges.Any(charge => charge.CreditorSeat == seat)) return;
-        var charges = payment.Charges.Where(charge => charge.CreditorSeat != seat).ToArray();
-        State = State with { PendingRent = null, PendingPayment = charges.Length > 0 ? payment with { Charges = charges } : null };
-        if (charges.Length == 0) AfterLanding();
+        if (State.PaymentDue is not { } payment) return;
+        var charges = payment.Charges.Where(charge => charge.CreditorSeat != seat && charge.PayerSeat != seat).ToArray();
+        if (charges.Length == payment.Charges.Length) return;
+        if (charges.Length > 0 && charges[0].PayerSeat == payment.PayerSeat)
+            State = State with { PendingRent = null, PendingPayment = payment with { Charges = charges } };
+        else
+            ContinuePayment(payment, charges);
+    }
+
+    private void ContinuePayment(MatchPayment payment, MatchPaymentCharge[] remaining)
+    {
+        if (remaining.Length > 0)
+        {
+            ShowPayment(payment with { Charges = remaining });
+            return;
+        }
+        State = State with { PendingPayment = null, PendingRent = null };
+        AfterLanding();
     }
 }
 
-internal sealed record MatchPaymentCharge(int Amount, int? CreditorSeat = null);
+internal sealed record MatchPaymentCharge(int Amount, int? CreditorSeat = null, int? PayerSeat = null);
 
 internal sealed record MatchPayment(MatchDebtPurpose Purpose, MatchPaymentCharge[] Charges, string? Title = null)
 {
     [JsonIgnore]
-    public int Amount => Charges.Sum(charge => charge.Amount);
+    public int? PayerSeat => Charges[0].PayerSeat;
+    [JsonIgnore]
+    public MatchPaymentCharge[] ActiveCharges => Charges.Where(charge => charge.PayerSeat == PayerSeat).ToArray();
+    [JsonIgnore]
+    public int Amount => ActiveCharges.Sum(charge => charge.Amount);
 }

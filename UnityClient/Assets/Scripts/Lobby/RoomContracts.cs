@@ -95,6 +95,7 @@ namespace Perimeter
     {
         public int round;
         public int turnSeat;
+        public int actionSeat;
         public string phase;
         public bool bonusRoll;
         public RoomDice lastRoll;
@@ -112,6 +113,7 @@ namespace Perimeter
         public RoomAuction auction;
         public int paymentAmount;
         public string paymentTitle;
+        public int paymentRecipientSeat;
         public RoomPendingEvent pendingEvent;
         public RoomTrade[] trades;
     }
@@ -149,6 +151,7 @@ namespace Perimeter
     [Serializable]
     internal sealed class RoomMatchEvent
     {
+        public int recipientSeat;
         public string kind;
         public int seat;
         public int position;

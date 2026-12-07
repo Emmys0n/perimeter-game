@@ -14,7 +14,7 @@ namespace Perimeter
         private int selectedPlayer = -1;
         private int seenIncoming;
         private bool confirmForfeit;
-        private (int Position, int Price)? shownAuctionOffer;
+        private (string Phase, int Roll, int Amount)? shownPrompt;
         private InputField chatInput;
         private ScrollRect feedScroll;
         private bool restoreChatFocus;
@@ -41,7 +41,7 @@ namespace Perimeter
             selectedCell = selectedPlayer = -1;
             seenIncoming = 0;
             confirmForfeit = false;
-            shownAuctionOffer = null;
+            shownPrompt = null;
             section = TableSection.Feed;
             chatDraft = "";
             pendingChat = null;
@@ -61,21 +61,21 @@ namespace Perimeter
             }
             if (section == TableSection.Trade && !tradeScreen.CanDisplay(room))
                 section = TableSection.Feed;
-            var auction = room.game.auction;
-            if (auction != null && auction.bidderSeat == room.viewerSeat)
+            var game = room.game;
+            if (game.actionSeat == room.viewerSeat && game.phase is "auction" or "payment" or "jailpayment" or "event")
             {
-                var offer = (auction.position, auction.nextBid);
-                if (shownAuctionOffer != offer)
+                var prompt = (game.phase, game.rollNumber, game.auction?.nextBid ?? game.paymentAmount);
+                if (shownPrompt != prompt)
                 {
-                    shownAuctionOffer = offer;
+                    shownPrompt = prompt;
                     selectedCell = selectedPlayer = -1;
                     section = TableSection.Feed;
                     feedPosition = 0;
                 }
                 return;
             }
-            shownAuctionOffer = null;
-            if (room.game.phase == "auction") return;
+            shownPrompt = null;
+            if (game.phase == "auction") return;
 
             var incoming = IncomingTrade(room);
             if (incoming == null || incoming.id <= seenIncoming) return;
@@ -210,31 +210,37 @@ namespace Perimeter
             var palette = skin.Palette;
             var viewer = Array.Find(game.players, player => player.seat == room.viewerSeat);
             var finished = game.phase == "finished";
-            var ownTurn = !finished && game.turnSeat == room.viewerSeat && viewer is { eliminated: false };
-            if (ownTurn && game.phase == "event" && game.pendingEvent != null)
+            var canAct = !finished && game.actionSeat == room.viewerSeat && viewer is { eliminated: false };
+            if (canAct && game.phase == "event" && game.pendingEvent != null)
                 return DrawPendingEvent(content, width, room, skin, board, busy);
-            var canOfferBuyout = ownTurn && game.phase == "roll" && viewer.jailed && !viewer.hasReleaseRoll;
-            var twoActions = ownTurn && (game.phase is "offer" or "roulette" || canOfferBuyout);
-            var height = ownTurn ? (twoActions ? 135 : 94) : 53;
-            var card = ui.Surface(content, "Текущий ход", 0, 0, width, height, Hex(ownTurn ? palette.turn : palette.panel));
+            var canOfferBuyout = canAct && game.phase == "roll" && viewer.jailed && !viewer.hasReleaseRoll;
+            var twoActions = canAct && (game.phase is "offer" or "roulette" || canOfferBuyout);
+            var canPayDebt = canAct && viewer.debt > 0 && room.rulesetVersion == BoardDefinition.PerimeterRuleset;
+            var height = canAct ? 94 + (twoActions ? 41 : 0) + (canPayDebt ? 41 : 0) : 53;
+            var card = ui.Surface(content, "Текущий ход", 0, 0, width, height, Hex(canAct ? palette.turn : palette.panel));
             var headline = finished
                 ? "Итог · " + string.Join(", ", game.winners.Select(seat => PlayerName(room, seat)))
-                : !ownTurn ? "Ходит " + PlayerName(room, game.turnSeat) : game.phase switch
+                : game.phase == "payment" && !canAct ? "Ожидаем оплату от игрока «" + PlayerName(room, game.actionSeat) + "»"
+                : !canAct ? "Ходит " + PlayerName(room, game.turnSeat) : game.phase switch
                 {
                     "jailpayment" => "Попытки закончились",
+                    "payment" when game.actionSeat != game.turnSeat => game.paymentTitle + " · «" + PlayerName(room, game.paymentRecipientSeat) + "»",
                     "payment" when !string.IsNullOrEmpty(game.paymentTitle) => game.paymentTitle,
                     _ => "Ваш ход"
                 };
-            var heading = ui.Label(card, headline, 13, 4, width - 96, 42, 22, Hex(ownTurn ? palette.accent : palette.ink), FontStyle.Bold);
+            var heading = ui.Label(card, headline, 13, 4, width - 96, 42, 22, Hex(canAct ? palette.accent : palette.ink), FontStyle.Bold);
             InterfaceTheme.Restrict(heading);
 
             DrawLastDice(card, width, game);
-            if (!ownTurn) return height + 8;
+            if (!canAct) return height + 8;
 
             var controls = ui.Box(card, "Действия хода", 12, 45, width - 24, height - 45);
             width -= 24;
             switch (game.phase)
             {
+                case "start":
+                    MoveButton(controls, room, skin, "Начать ход", "start-turn", 0, width, !busy);
+                    break;
                 case "roll":
                     var roll = game.afterJailMove ? "Бросить после выхода" : game.bonusRoll ? "Бросить ещё раз" : "Бросить кубики";
                     if (viewer.jailed) roll = viewer.hasReleaseRoll ? "Выйти из тюрьмы" : $"Бросить на дубль · {viewer.jailAttempts + 1}/3";
@@ -265,6 +271,9 @@ namespace Perimeter
                     MoveButton(controls, room, skin, "Завершить ход", "end", 0, width, !busy);
                     break;
             }
+            if (canPayDebt)
+                MoveButton(controls, room, skin, "Погасить долг · " + Money(viewer.debt), "pay-debt",
+                    twoActions ? 82 : 41, width, !busy, secondary: true, locked: viewer.balance < viewer.debt);
             return height + 8;
 
             void DrawPayment(int amount, string action) =>
@@ -285,11 +294,11 @@ namespace Perimeter
             var (description, button) = pending.kind switch
             {
                 "credit" or "jackpot" or "roulette_win" => ("Деньги поступят на ваш счёт.", "Получить " + Money(pending.amount)),
-                "collect" => ("До " + Money(pending.amount) + " от каждого соперника.", "Получить подарки"),
+                "collect" => ("Каждый соперник по очереди подтвердит перевод " + Money(pending.amount) + ".", "Запросить подарки"),
                 "teleport" => ("Следующая клетка — «" + skin.CellName(board.Cells[pending.destination]) + "».", "Переместиться"),
                 "reverse" => ($"Пройдите {Math.Abs(pending.steps)} кл. против часовой стрелки.", "Пойти назад"),
                 "move" => ($"Перемещение на {Math.Abs(pending.steps)} кл.", "Переместиться"),
-                "jail" or "jail_tile" or "jail_double" => ("Фишка отправится в тюрьму. Текущий ход завершится.", "В тюрьму"),
+                "jail" or "jail_tile" or "jail_double" => ("Фишка отправится в тюрьму. Затем завершите ход.", "В тюрьму"),
                 "skip" => ("Вы пропустите следующий ход.", "Подтвердить пропуск"),
                 "repair_free" => ("У вас нет филиалов для ремонта.", "Продолжить"),
                 _ => ("", "Продолжить")
@@ -338,7 +347,7 @@ namespace Perimeter
             var pass = ui.Box(actions, "Пропустить", actionWidth + 8, 0, actionWidth, 36);
             MoveButton(pass, room, skin, "Отказаться", "auction-pass", 0, actionWidth, !busy, secondary: true);
             if (bidder.debt > 0)
-                MoveButton(actions, room, skin, "Погасить долг · " + Money(bidder.debt), "pay", 41, width - 24, !busy,
+                MoveButton(actions, room, skin, "Погасить долг · " + Money(bidder.debt), "pay-debt", 41, width - 24, !busy,
                     secondary: true, locked: bidder.balance < bidder.debt);
             return height + 8;
         }
@@ -360,7 +369,7 @@ namespace Perimeter
                 var name = PlayerName(room, seat);
                 var playerColor = Hex(skin.TokenColor(seat));
                 var card = ui.Panel(root, name, 0, index++ * (size + 8), size, size, playerColor);
-                var turnSeat = game.phase == "auction" && game.auction != null ? game.auction.bidderSeat : game.turnSeat;
+                var turnSeat = game.actionSeat;
                 var emphasized = seat == selectedPlayer || seat == turnSeat;
                 var inset = emphasized ? 4 : 2;
                 var face = ui.Panel(card, "Карточка", inset, inset, size - 2 * inset, size - 2 * inset,
@@ -507,8 +516,10 @@ namespace Perimeter
             var lines = new[]
             {
                 (limit, $"Стартовый баланс {Money(economy.startingCash)}. {DescribeStartIncome(room)}"),
-                ("Ход", "Первый дубль даёт дополнительный бросок. Второй дубль подряд отправляет в тюрьму."),
-                ("Шанс", market ? "Выпавшее событие нужно подтвердить. Если карточка требует оплаты, на кнопке будет показана точная сумма." : "На этой клетке может выпасть случайное событие."),
+                ("Ход", market
+                    ? "Начните ход, бросьте кубики и завершите ход кнопкой после разрешения клетки. Первый дубль даёт ещё один бросок, второй отправляет в тюрьму."
+                    : "Первый дубль даёт дополнительный бросок. Второй дубль подряд отправляет в тюрьму."),
+                ("Шанс", market ? "Подтвердите выпавшее событие. На день рождения соперники по очереди подтверждают перевод 500к." : "На этой клетке может выпасть случайное событие."),
                 ("Тюрьма", $"{prison} В свой ход можно выкупиться за {Money(economy.jailFee)} или бросить на дубль. После третьей неудачной попытки нужно оплатить выход."),
                 ("Платежи и аукцион", market
                     ? "Для оплаты нужна вся сумма. После отказа от покупки другим игрокам предлагают клетку на 100к дороже. На аукционе можно заложить свою клетку, продать филиал или отказаться. Каждая принятая ставка повышает следующую на 100к."

@@ -1,13 +1,19 @@
 {
+  "rarities": [
+    {"id":"common","name":"Обычный","tint":"#78B8FF","weight":60},
+    {"id":"discussed","name":"Обсуждаемый","tint":"#B791FF","weight":25},
+    {"id":"excellent","name":"Отменного качества","tint":"#F790CD","weight":10},
+    {"id":"legendary","name":"Легендарный","tint":"#FFD36A","weight":5}
+  ],
   "dice": [
-    {"id":"classic","name":"Кость","face":"#F4E8CD","ink":"#242722","edge":"#C1A97A"},
-    {"id":"jade","name":"Нефрит","face":"#38806A","ink":"#F2FAF6","edge":"#95D6B5"},
-    {"id":"ember","name":"Уголёк","face":"#883E4D","ink":"#FFF1E1","edge":"#E89373"}
+    {"id":"classic","name":"Кость","rarity":"common","face":"#F4E8CD","ink":"#242722","edge":"#C1A97A"},
+    {"id":"jade","name":"Нефрит","rarity":"excellent","face":"#38806A","ink":"#F2FAF6","edge":"#95D6B5"},
+    {"id":"ember","name":"Уголёк","rarity":"common","face":"#883E4D","ink":"#FFF1E1","edge":"#E89373"}
   ],
   "cells": [
-    {"id":"classic","name":"Оригинал","pattern":"none","tint":"#E9D9B2"},
-    {"id":"brass","name":"Латунная рамка","pattern":"corners","tint":"#F3CC7B"},
-    {"id":"signal","name":"Сигнальная полоса","pattern":"stripe","tint":"#81DBDA"},
-    {"id":"neon","name":"Неоновый контур","pattern":"outline","tint":"#CA9EFB"}
+    {"id":"classic","name":"Оригинал","rarity":"common","pattern":"none","tint":"#E9D9B2"},
+    {"id":"brass","name":"Латунная рамка","rarity":"common","pattern":"corners","tint":"#F3CC7B"},
+    {"id":"signal","name":"Сигнальная полоса","rarity":"discussed","pattern":"stripe","tint":"#81DBDA"},
+    {"id":"neon","name":"Неоновый контур","rarity":"legendary","pattern":"outline","tint":"#CA9EFB"}
   ]
 }

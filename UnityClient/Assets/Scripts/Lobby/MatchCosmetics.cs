@@ -20,6 +20,7 @@ namespace Perimeter
         IReadOnlyList<CellStyle> Cells { get; }
         DiceStyle DiceFor(string id);
         CellStyle CellsFor(string id);
+        CosmeticRarity RarityFor(string id);
     }
 
     internal sealed class UnityMatchCosmeticCatalog : IMatchCosmeticCatalog
@@ -36,6 +37,7 @@ namespace Perimeter
         public IReadOnlyList<CellStyle> Cells => data.cells;
         public DiceStyle DiceFor(string id) => Dice.FirstOrDefault(style => style.id == id) ?? Dice[0];
         public CellStyle CellsFor(string id) => Cells.FirstOrDefault(style => style.id == id) ?? Cells[0];
+        public CosmeticRarity RarityFor(string id) => data.rarities.FirstOrDefault(rarity => rarity.id == id) ?? data.rarities[0];
     }
 
 #pragma warning disable CS0649
@@ -44,6 +46,15 @@ namespace Perimeter
     {
         public DiceStyle[] dice;
         public CellStyle[] cells;
+        public CosmeticRarity[] rarities;
+    }
+
+    [Serializable]
+    internal sealed class CosmeticRarity
+    {
+        public string id;
+        public string name;
+        public string tint;
     }
 
     [Serializable]
@@ -51,6 +62,7 @@ namespace Perimeter
     {
         public string id;
         public string name;
+        public string rarity;
         public string face;
         public string ink;
         public string edge;
@@ -61,6 +73,7 @@ namespace Perimeter
     {
         public string id;
         public string name;
+        public string rarity;
         public string pattern;
         public string tint;
     }
@@ -80,6 +93,7 @@ namespace Perimeter
     {
         public string category;
         public string id;
+        public string rarity;
     }
 
     [Serializable]

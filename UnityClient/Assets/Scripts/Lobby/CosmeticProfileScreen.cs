@@ -27,6 +27,7 @@ namespace Perimeter
         private string diceDraft;
         private string cellDraft;
         private string notice;
+        private CosmeticRarity rewardRarity;
         private CosmeticProfile profile;
 
         public CosmeticProfileScreen(PrototypeUi ui, IPlayerCosmeticsApi api, IMatchCosmeticCatalog catalog,
@@ -59,6 +60,7 @@ namespace Perimeter
             login = null;
             profile = null;
             notice = null;
+            rewardRarity = null;
             busy = false;
             ClearView();
         }
@@ -85,20 +87,22 @@ namespace Perimeter
             var saved = profile.selection;
             Button("Кубики", 24, 111, 167, !cells, true, () => Switch(false));
             Button("Клетки", 201, 111, 167, cells, true, () => Switch(true));
-            var options = cells ? catalog.Cells.Select(style => (style.id, style.name)) : catalog.Dice.Select(style => (style.id, style.name));
+            var options = cells ? catalog.Cells.Select(style => (style.id, style.name, style.rarity))
+                : catalog.Dice.Select(style => (style.id, style.name, style.rarity));
             var selected = cells ? cellDraft : diceDraft;
             var stored = cells ? saved.cells : saved.dice;
             var y = 170f;
-            foreach (var (id, name) in options)
+            foreach (var (id, name, rarity) in options)
             {
                 var owned = id == stored || profile.inventory?.Any(item => item.id == id &&
                     item.category == (cells ? "cells" : "dice")) == true;
-                var caption = id == stored ? name + " · выбран" : owned ? name : name + " · из лутбокса";
-                Button(caption, 24, y, 344, id == selected, !busy && owned, () =>
+                var status = id == stored ? "Применён" : owned ? "В инвентаре" : "Из лутбокса";
+                StyleButton(name, status, catalog.RarityFor(rarity), y, id == selected, !busy && owned, () =>
                 {
                     if (cells) cellDraft = id;
                     else diceDraft = id;
                     notice = null;
+                    rewardRarity = null;
                     RefreshView();
                 });
                 y += 48;
@@ -121,7 +125,12 @@ namespace Perimeter
                     ? "Бесплатный случайный скин из оставшихся. Без повторов."
                     : "Все скины стартовой коллекции собраны.",
                 400, 446, 442, 44, 15, Hex(palette.muted));
-            if (notice != null)
+            if (rewardRarity != null)
+            {
+                ui.Label(sample, notice, 17, 211, 408, 29, 16, Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
+                RarityBadge(sample, rewardRarity, 144, 241, 154);
+            }
+            else if (notice != null)
                 ui.Label(root, notice, 417, 337, 408, 45, 16, Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
         }
 
@@ -148,6 +157,7 @@ namespace Perimeter
             var epoch = ++version;
             busy = true;
             notice = null;
+            rewardRarity = null;
             RefreshView();
             ApiReply<CosmeticProfile> reply = null;
             if (openBox)
@@ -180,6 +190,8 @@ namespace Perimeter
                     else diceDraft = reward.id;
                     var name = cells ? catalog.CellsFor(reward.id).name : catalog.DiceFor(reward.id).name;
                     notice = $"Выпал скин «{name}»";
+                    var rarity = cells ? catalog.CellsFor(reward.id).rarity : catalog.DiceFor(reward.id).rarity;
+                    rewardRarity = catalog.RarityFor(reward.rarity ?? rarity);
                 }
                 else
                     notice = "Инвентарь обновлён. Проверьте полученные скины.";
@@ -202,6 +214,23 @@ namespace Perimeter
             ui.Label(panel, title, 0, 0, width, 38, 15, active ? InterfaceTheme.Background : InterfaceTheme.Ink,
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             ui.Button(panel, () => click()).interactable = enabled;
+        }
+
+        private void StyleButton(string title, string status, CosmeticRarity rarity, float y, bool active, bool enabled, Action click)
+        {
+            var panel = ui.Surface(root, title, 24, y, 344, 38, active ? InterfaceTheme.Amber : InterfaceTheme.Raised);
+            var ink = active ? InterfaceTheme.Background : InterfaceTheme.Ink;
+            ui.Panel(panel, "Цвет редкости", 0, 3, 4, 32, Hex(rarity.tint));
+            ui.Label(panel, title, 12, 1, 172, 20, 15, ink, FontStyle.Bold);
+            ui.Label(panel, status, 12, 19, 172, 16, 11, active ? ink : InterfaceTheme.Muted);
+            RarityBadge(panel, rarity, 185, 7, 152);
+            ui.Button(panel, () => click()).interactable = enabled;
+        }
+
+        private void RarityBadge(RectTransform parent, CosmeticRarity rarity, float x, float y, float width)
+        {
+            var badge = ui.Surface(parent, rarity.name, x, y, width, 24, InterfaceTheme.Recess);
+            ui.Label(badge, rarity.name, 0, 0, width, 24, 13, Hex(rarity.tint), FontStyle.Bold, TextAnchor.MiddleCenter);
         }
 
         private void RefreshView()

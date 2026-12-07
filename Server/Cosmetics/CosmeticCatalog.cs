@@ -11,7 +11,8 @@ internal sealed record CosmeticSelection(string Dice, string Cells)
 internal interface ICosmeticCatalog
 {
     bool Contains(CosmeticSelection selection);
-    IReadOnlyList<CosmeticItem> Rewards { get; }
+    IReadOnlyList<CosmeticCard> Cards { get; }
+    int RarityWeight(string rarity);
 }
 
 internal sealed record CosmeticItem(string Category, string Id)
@@ -20,10 +21,16 @@ internal sealed record CosmeticItem(string Category, string Id)
     public const string Cells = "cells";
 }
 
+internal sealed record CosmeticCard(string Category, string Id, string Rarity)
+{
+    public CosmeticItem Key() => new(Category, Id);
+}
+
 internal sealed class CosmeticCatalog : ICosmeticCatalog
 {
     private readonly HashSet<string> dice;
     private readonly HashSet<string> cells;
+    private readonly Dictionary<string, int> rarityWeights;
 
     public CosmeticCatalog()
     {
@@ -33,12 +40,15 @@ internal sealed class CosmeticCatalog : ICosmeticCatalog
             ?? throw new InvalidOperationException("Missing cosmetic entries.");
         dice = ReadIds(catalog.Dice);
         cells = ReadIds(catalog.Cells);
-        Rewards = dice.Select(id => new CosmeticItem(CosmeticItem.Dice, id))
-            .Concat(cells.Select(id => new CosmeticItem(CosmeticItem.Cells, id)))
-            .Where(item => item.Id != CosmeticSelection.DefaultId).ToArray();
+        rarityWeights = catalog.Rarities.ToDictionary(entry => entry.Id, entry => entry.Weight, StringComparer.Ordinal);
+        Cards = catalog.Dice.Select(entry => new CosmeticCard(CosmeticItem.Dice, entry.Id, entry.Rarity))
+            .Concat(catalog.Cells.Select(entry => new CosmeticCard(CosmeticItem.Cells, entry.Id, entry.Rarity))).ToArray();
+        if (rarityWeights.Values.Any(weight => weight <= 0) || Cards.Any(card => !rarityWeights.ContainsKey(card.Rarity)))
+            throw new InvalidOperationException("The cosmetic catalog has missing rarities or invalid weights.");
     }
 
-    public IReadOnlyList<CosmeticItem> Rewards { get; }
+    public IReadOnlyList<CosmeticCard> Cards { get; }
+    public int RarityWeight(string rarity) => rarityWeights[rarity];
 
     public bool Contains(CosmeticSelection selection) => dice.Contains(selection.Dice) && cells.Contains(selection.Cells);
 
@@ -50,6 +60,7 @@ internal sealed class CosmeticCatalog : ICosmeticCatalog
         return ids;
     }
 
-    private sealed record Catalog(Entry[] Dice, Entry[] Cells);
-    private sealed record Entry(string Id);
+    private sealed record Catalog(Entry[] Dice, Entry[] Cells, RarityEntry[] Rarities);
+    private sealed record Entry(string Id, string Rarity);
+    private sealed record RarityEntry(string Id, int Weight);
 }

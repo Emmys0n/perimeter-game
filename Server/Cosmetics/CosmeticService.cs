@@ -26,7 +26,7 @@ internal sealed class CosmeticService(ICosmeticStore store, ICosmeticCatalog cat
     public (CosmeticProfile? Profile, string? Error) OpenStarterBox(CurrentAccount account, int expectedBoxes)
     {
         var owned = store.Inventory(account.Id);
-        var remaining = catalog.Cards.Where(card => !Owns(owned, card.Key())).ToArray();
+        var remaining = catalog.StarterRewards.Where(card => !owned.Contains(card.Key())).ToArray();
         if (expectedBoxes != remaining.Length) return (null, "inventory_changed");
         if (remaining.Length == 0) return (null, "no_starter_boxes");
 
@@ -55,7 +55,8 @@ internal sealed class CosmeticService(ICosmeticStore store, ICosmeticCatalog cat
     private CosmeticProfile Profile(CurrentAccount account, HashSet<CosmeticItem> owned, CosmeticCard? reward = null)
     {
         var inventory = catalog.Cards.Where(card => Owns(owned, card.Key())).ToArray();
-        return new(account.Login, store.Get(account.Id), inventory, catalog.Cards.Count - inventory.Length, reward);
+        var starterBoxes = catalog.StarterRewards.Count(card => !owned.Contains(card.Key()));
+        return new(account.Login, store.Get(account.Id), inventory, starterBoxes, reward);
     }
 
     private static bool Owns(HashSet<CosmeticItem> owned, CosmeticItem item) =>

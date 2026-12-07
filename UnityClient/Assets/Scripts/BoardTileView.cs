@@ -23,13 +23,13 @@ namespace Perimeter
         public (Image Border, RectTransform Art, float ArtSize, float ArtHeight) Draw(RectTransform board,
             BoardDefinition definition, int index, float step, BoardSkin skin, int? ownerSeat, bool selected,
             Action select, bool mortgaged = false, string labelOverride = null, int level = 0, string activeCorner = null,
-            Action selectRest = null, string rentCaption = null)
+            Action selectRest = null, string rentCaption = null, Texture2D cosmeticArt = null)
         {
             var cell = definition.Cells[index];
             var (x, y) = definition.GridPosition(index);
             if (definition.ClockwiseFromTopLeft)
                 return DrawPerimeterTile(board, definition, cell, x, y, step, skin, ownerSeat, selected, select,
-                    mortgaged, labelOverride, level, activeCorner, selectRest, rentCaption);
+                    mortgaged, labelOverride, level, activeCorner, selectRest, rentCaption, cosmeticArt);
 
             var palette = skin.Palette;
             var edgeSize = step - 2;
@@ -37,7 +37,17 @@ namespace Perimeter
                 edgeSize, edgeSize, Hex(selected ? palette.accent : palette.line));
             var size = edgeSize - 4;
             var tile = ui.Panel(edge, "Cell face", 2, 2, size, size, Hex(cell.IsProperty ? palette.raised : palette.special));
-            if (labelOverride != null || skin.CellImage(cell) == BoardSkin.DefaultCellImage)
+            if (cosmeticArt != null)
+            {
+                ui.FitTexture(tile, cosmeticArt, 3, 3, size - 6, size - 15);
+                var caption = ui.Label(tile, skin.CellLabel(cell), 2, size - 13, size - 4, 12, 8,
+                    Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
+                caption.resizeTextForBestFit = true;
+                caption.resizeTextMinSize = 6;
+                caption.resizeTextMaxSize = 8;
+                caption.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+            else if (labelOverride != null || skin.CellImage(cell) == BoardSkin.DefaultCellImage)
             {
                 var caption = ui.Label(tile, labelOverride ?? skin.CellLabel(cell), 3, 5, size - 6, size - 13,
                     size < 36 ? 8 : 10, Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -67,7 +77,7 @@ namespace Perimeter
         private (Image Border, RectTransform Art, float ArtSize, float ArtHeight) DrawPerimeterTile(RectTransform board,
             BoardDefinition definition, BoardCell cell, int x, int y, float step, BoardSkin skin, int? ownerSeat,
             bool selected, Action select, bool mortgaged, string labelOverride, int level, string activeCorner, Action selectRest,
-            string rentCaption)
+            string rentCaption, Texture2D cosmeticArt)
         {
             var last = definition.SideLength - 1;
             var cornerDepth = CornerDepth(step);
@@ -83,7 +93,13 @@ namespace Perimeter
 
             var label = labelOverride ?? skin.CellLabel(cell);
             var brand = skin.CellBrand(cell);
-            if (cell.EffectId is "penalty" or "detention" or "detention-release")
+            if (cosmeticArt != null)
+            {
+                const float labelHeight = 12f;
+                ui.FitTexture(tile, cosmeticArt, 4, 4, width - 8, height - labelHeight - 6);
+                TileLabel(tile, label, 2, height - labelHeight - 1, width - 4, labelHeight, 9);
+            }
+            else if (cell.EffectId is "penalty" or "detention" or "detention-release")
                 DrawJail(tile, width, height);
             else if (cell.EffectId is "fee" or "diamond")
                 DrawFee(tile, cell, width, height);
@@ -336,14 +352,7 @@ namespace Perimeter
         public void DrawArt(RectTransform parent, BoardCell cell, BoardSkin skin, float x, float y, float width, float height)
         {
             var texture = Load(skin.CellImage(cell));
-            if (texture == null) return;
-            var scale = Mathf.Min(width / texture.width, height / texture.height);
-            var artWidth = texture.width * scale;
-            var artHeight = texture.height * scale;
-            var box = ui.Box(parent, "Cell image", x + (width - artWidth) / 2, y + (height - artHeight) / 2, artWidth, artHeight);
-            var image = box.gameObject.AddComponent<RawImage>();
-            image.texture = texture;
-            image.raycastTarget = false;
+            if (texture != null) ui.FitTexture(parent, texture, x, y, width, height);
         }
 
         private Texture2D Load(string id)

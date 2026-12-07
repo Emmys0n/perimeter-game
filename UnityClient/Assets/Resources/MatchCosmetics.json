@@ -15,5 +15,23 @@
     {"id":"brass","name":"Латунная рамка","rarity":"common","pattern":"corners","tint":"#F3CC7B"},
     {"id":"signal","name":"Сигнальная полоса","rarity":"discussed","pattern":"stripe","tint":"#81DBDA"},
     {"id":"neon","name":"Неоновый контур","rarity":"legendary","pattern":"outline","tint":"#CA9EFB"}
-  ]
+  ],
+  "starterBox": {
+    "name": "Первый миллион",
+    "cells": [
+      {"id":"chizhik","name":"Чижик","rarity":"legendary","pattern":"outline","tint":"#FFD36A","image":"chizhik"},
+      {"id":"kinopoisk","name":"Кинопоиск","rarity":"excellent","pattern":"outline","tint":"#F790CD","image":"kinopoisk"},
+      {"id":"yandex","name":"Яндекс","rarity":"excellent","pattern":"outline","tint":"#F790CD","image":"yandex"},
+      {"id":"tri-korochki","name":"Три корочки","rarity":"discussed","pattern":"outline","tint":"#B791FF","image":"tri-korochki"},
+      {"id":"dobry","name":"Добрый","rarity":"discussed","pattern":"outline","tint":"#B791FF","image":"dobry"},
+      {"id":"blinchik","name":"Блинчик","rarity":"discussed","pattern":"outline","tint":"#B791FF","image":"blinchik"},
+      {"id":"starik-khinkalych","name":"Старик Хинкалыч","rarity":"discussed","pattern":"outline","tint":"#B791FF","image":"starik-khinkalych"},
+      {"id":"lada","name":"Лада","rarity":"common","pattern":"outline","tint":"#78B8FF","image":"lada"},
+      {"id":"discord","name":"Дискорд","rarity":"common","pattern":"outline","tint":"#78B8FF","image":"discord"},
+      {"id":"gosha-rubchinskiy","name":"Гоша Рубчинский","rarity":"common","pattern":"outline","tint":"#78B8FF","image":"gosha-rubchinskiy"},
+      {"id":"spotify","name":"Спотифай","rarity":"common","pattern":"outline","tint":"#78B8FF","image":"spotify"},
+      {"id":"gaijin","name":"Гайджин Интертеймент","rarity":"common","pattern":"outline","tint":"#78B8FF","image":"gaijin"},
+      {"id":"youtube","name":"Ютуб","rarity":"common","pattern":"outline","tint":"#78B8FF","image":"youtube"}
+    ]
+  }
 }

@@ -134,14 +134,14 @@ namespace Perimeter
                 } : null;
                 var selected = index == selectedCell || (splitJail && index + 1 == selectedCell) ||
                     (section == TableSection.Trade && tradeScreen.Contains(index));
+                var style = StyleFor(property);
                 var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, selected,
                     () => Select(cellIndex), property?.mortgaged == true, cornerLabel, property?.level ?? 0, room.corner,
                     splitJail ? () => Select(cellIndex + 1) : null,
-                    property is { hasRent: true } ? RentLabel(property, cell) : null);
+                    property is { hasRent: true } ? RentLabel(property, cell) : null, cosmetics.CellArt(style));
                 faces[index] = tile.Art;
                 if (game != null)
                 {
-                    var style = StyleFor(property);
                     if (style != null) cosmeticView.Cell(tile.Art, style, tile.ArtSize, tile.ArtHeight);
                     if (property != null)
                         tiles.DrawBranches(tile.Art, property.level, 2, property.mortgaged ? tile.ArtHeight - 16 : 1,
@@ -211,8 +211,12 @@ namespace Perimeter
             ui.Button(closeButton, () => close());
 
             const float pictureWidth = 81;
-            var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51, Hex(palette.raised));
-            if (standard && cell.EffectId is ("fee" or "diamond"))
+            var cosmeticArt = cosmetics.CellArt(style);
+            var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51,
+                cosmeticArt != null ? MatchCosmeticView.ArtBackground : Hex(palette.raised));
+            if (cosmeticArt != null)
+                ui.FitTexture(picture, cosmeticArt, 4, 4, pictureWidth - 8, 43);
+            else if (standard && cell.EffectId is ("fee" or "diamond"))
                 tiles.DrawFeeIcon(picture, cell, 3, 2, pictureWidth - 6, 47);
             else if (standard && cell.EffectId != "corner-rest")
                 tiles.DrawIcon(picture, cell, room.corner, 3, 2, pictureWidth - 6, 47, skin.CellBrand(cell));

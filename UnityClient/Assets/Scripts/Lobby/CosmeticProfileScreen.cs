@@ -19,6 +19,8 @@ namespace Perimeter
         private readonly Action<IEnumerator> run;
         private readonly Action changed;
         private RectTransform root;
+        private ScrollRect inventoryScroll;
+        private float inventoryOffset;
         private Vector2 lastSize;
         private int version;
         private bool cells;
@@ -63,6 +65,7 @@ namespace Perimeter
             rewardRarity = null;
             busy = false;
             ClearView();
+            inventoryOffset = 0;
         }
 
         public void Render(RectTransform parent, Vector2 size)
@@ -87,17 +90,26 @@ namespace Perimeter
             var saved = profile.selection;
             Button("Кубики", 24, 111, 167, !cells, true, () => Switch(false));
             Button("Клетки", 201, 111, 167, cells, true, () => Switch(true));
-            var options = cells ? catalog.Cells.Select(style => (style.id, style.name, style.rarity))
-                : catalog.Dice.Select(style => (style.id, style.name, style.rarity));
+            var options = cells ? catalog.Cells.Select(style => (style.id, style.name, style.rarity, Style: style))
+                : catalog.Dice.Select(style => (style.id, style.name, style.rarity, Style: (CellStyle)null));
             var selected = cells ? cellDraft : diceDraft;
             var stored = cells ? saved.cells : saved.dice;
-            var y = 170f;
-            foreach (var (id, name, rarity) in options)
+            const float listHeight = 204;
+            const float rowStep = 45;
+            var (scroll, list) = RoomMatchBoard.TableScroll(ui, root, "Карточки инвентаря", 24, 162, 344,
+                listHeight, InterfaceTheme.Panel);
+            inventoryScroll = scroll;
+            var y = 0f;
+            var selectedY = 0f;
+            foreach (var (id, name, rarity, style) in options)
             {
                 var owned = id == stored || profile.inventory?.Any(item => item.id == id &&
                     item.category == (cells ? "cells" : "dice")) == true;
+                if (!owned && string.IsNullOrEmpty(style?.image)) continue;
                 var status = id == stored ? "Применён" : owned ? "В инвентаре" : "Из лутбокса";
-                StyleButton(name, status, catalog.RarityFor(rarity), y, id == selected, !busy && owned, () =>
+                if (id == selected) selectedY = y;
+                StyleButton(list, name, status, catalog.RarityFor(rarity), catalog.CellArt(style),
+                    y, id == selected, !busy && owned, () =>
                 {
                     if (cells) cellDraft = id;
                     else diceDraft = id;
@@ -105,8 +117,11 @@ namespace Perimeter
                     rewardRarity = null;
                     RefreshView();
                 });
-                y += 48;
+                y += rowStep;
             }
+            list.sizeDelta = new Vector2(344, Mathf.Max(listHeight, y));
+            var offset = rewardRarity != null ? selectedY - (listHeight - rowStep) / 2 : inventoryOffset;
+            list.anchoredPosition = new Vector2(0, Mathf.Clamp(offset, 0, list.sizeDelta.y - listHeight));
 
             var sample = ui.Surface(root, "Предпросмотр", 400, 111, 442, 277, InterfaceTheme.Recess);
             if (cells)
@@ -119,7 +134,7 @@ namespace Perimeter
                 () => run(Change(new CosmeticSelection { dice = diceDraft, cells = cellDraft })));
 
             ui.Panel(root, "Разделитель", 24, 428, 818, 1, InterfaceTheme.Line);
-            Button($"Открыть лутбокс · {profile.starterBoxes}", 24, 450, 344, true,
+            Button($"Открыть «{catalog.StarterBoxName}» · {profile.starterBoxes}", 24, 450, 344, true,
                 !busy && profile.starterBoxes > 0, () => run(Change(null, openBox: true)));
             ui.Label(root, profile.starterBoxes > 0
                     ? "Бесплатный случайный скин из оставшихся. Без повторов."
@@ -136,6 +151,20 @@ namespace Perimeter
 
         private void DrawCellPreview(RectTransform root, CellStyle style)
         {
+            if (catalog.CellArt(style) is { } texture)
+            {
+                var art = ui.Surface(root, style.name, 69, 23, 304, 177, MatchCosmeticView.ArtBackground);
+                ui.FitTexture(art, texture, 12, 12, 280, 153);
+                preview.Cell(art, style, 304, 177);
+                if (rewardRarity == null)
+                {
+                    ui.Label(root, style.name, 17, 211, 408, 29, 16, InterfaceTheme.Ink,
+                        FontStyle.Bold, TextAnchor.MiddleCenter);
+                    RarityBadge(root, catalog.RarityFor(style.rarity), 144, 241, 154);
+                }
+                return;
+            }
+
             var palette = skin.Palette;
             var group = board.Cells.First(cell => cell.IsProperty).GroupId;
             var entries = board.Cells.Where(cell => cell.GroupId == group).Take(3).ToArray();
@@ -204,8 +233,13 @@ namespace Perimeter
 
         private void Switch(bool next)
         {
+            if (cells == next) return;
             cells = next;
-            RefreshView();
+            notice = null;
+            rewardRarity = null;
+            ClearView();
+            inventoryOffset = 0;
+            changed();
         }
 
         private void Button(string title, float x, float y, float width, bool active, bool enabled, Action click)
@@ -216,13 +250,24 @@ namespace Perimeter
             ui.Button(panel, () => click()).interactable = enabled;
         }
 
-        private void StyleButton(string title, string status, CosmeticRarity rarity, float y, bool active, bool enabled, Action click)
+        private void StyleButton(RectTransform list, string title, string status, CosmeticRarity rarity, Texture2D texture,
+            float y, bool active, bool enabled, Action click)
         {
-            var panel = ui.Surface(root, title, 24, y, 344, 38, active ? InterfaceTheme.Amber : InterfaceTheme.Raised);
+            var panel = ui.Surface(list, title, 0, y, 344, 38, active ? InterfaceTheme.Amber : InterfaceTheme.Raised);
             var ink = active ? InterfaceTheme.Background : InterfaceTheme.Ink;
             ui.Panel(panel, "Цвет редкости", 0, 3, 4, 32, Hex(rarity.tint));
-            ui.Label(panel, title, 12, 1, 172, 20, 15, ink, FontStyle.Bold);
-            ui.Label(panel, status, 12, 19, 172, 16, 11, active ? ink : InterfaceTheme.Muted);
+            if (texture != null)
+            {
+                var thumb = ui.Surface(panel, title, 8, 3, 36, 32, MatchCosmeticView.ArtBackground);
+                ui.FitTexture(thumb, texture, 2, 2, 32, 28);
+            }
+            var labelX = texture != null ? 51 : 12;
+            var name = ui.Label(panel, title, labelX, 1, 182 - labelX, 20, 15, ink, FontStyle.Bold);
+            name.resizeTextForBestFit = true;
+            name.resizeTextMinSize = 10;
+            name.resizeTextMaxSize = 15;
+            name.verticalOverflow = VerticalWrapMode.Truncate;
+            ui.Label(panel, status, labelX, 19, 182 - labelX, 16, 11, active ? ink : InterfaceTheme.Muted);
             RarityBadge(panel, rarity, 185, 7, 152);
             ui.Button(panel, () => click()).interactable = enabled;
         }
@@ -242,6 +287,11 @@ namespace Perimeter
         private void ClearView()
         {
             if (root == null) return;
+            if (inventoryScroll != null)
+            {
+                inventoryOffset = inventoryScroll.content.anchoredPosition.y;
+                inventoryScroll = null;
+            }
             root.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(root.gameObject);
             root = null;

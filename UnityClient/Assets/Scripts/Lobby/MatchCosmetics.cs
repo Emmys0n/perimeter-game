@@ -18,26 +18,42 @@ namespace Perimeter
     {
         IReadOnlyList<DiceStyle> Dice { get; }
         IReadOnlyList<CellStyle> Cells { get; }
+        string StarterBoxName { get; }
         DiceStyle DiceFor(string id);
         CellStyle CellsFor(string id);
         CosmeticRarity RarityFor(string id);
+        Texture2D CellArt(CellStyle style);
     }
 
     internal sealed class UnityMatchCosmeticCatalog : IMatchCosmeticCatalog
     {
         private readonly CosmeticData data;
+        private readonly Dictionary<string, Texture2D> art = new(StringComparer.Ordinal);
 
         public UnityMatchCosmeticCatalog()
         {
             var asset = Resources.Load<TextAsset>("MatchCosmetics");
             data = JsonUtility.FromJson<CosmeticData>(asset.text);
+            Cells = data.cells.Concat(data.starterBox.cells).ToArray();
         }
 
         public IReadOnlyList<DiceStyle> Dice => data.dice;
-        public IReadOnlyList<CellStyle> Cells => data.cells;
+        public IReadOnlyList<CellStyle> Cells { get; }
+        public string StarterBoxName => data.starterBox.name;
         public DiceStyle DiceFor(string id) => Dice.FirstOrDefault(style => style.id == id) ?? Dice[0];
         public CellStyle CellsFor(string id) => Cells.FirstOrDefault(style => style.id == id) ?? Cells[0];
         public CosmeticRarity RarityFor(string id) => data.rarities.FirstOrDefault(rarity => rarity.id == id) ?? data.rarities[0];
+
+        public Texture2D CellArt(CellStyle style)
+        {
+            if (string.IsNullOrEmpty(style?.image)) return null;
+            if (!art.TryGetValue(style.image, out var texture))
+            {
+                texture = Resources.Load<Texture2D>("CellSkinArt/" + style.image);
+                art.Add(style.image, texture);
+            }
+            return texture;
+        }
     }
 
 #pragma warning disable CS0649
@@ -47,6 +63,14 @@ namespace Perimeter
         public DiceStyle[] dice;
         public CellStyle[] cells;
         public CosmeticRarity[] rarities;
+        public StarterCosmeticBox starterBox;
+    }
+
+    [Serializable]
+    internal sealed class StarterCosmeticBox
+    {
+        public string name;
+        public CellStyle[] cells;
     }
 
     [Serializable]
@@ -76,6 +100,7 @@ namespace Perimeter
         public string rarity;
         public string pattern;
         public string tint;
+        public string image;
     }
 
     [Serializable]
@@ -124,6 +149,7 @@ namespace Perimeter
 
     internal sealed class MatchCosmeticView
     {
+        public static readonly Color ArtBackground = Hex("#E9EDF2");
         private static readonly int[][] PipPositions =
         {
             Array.Empty<int>(), new[] { 4 }, new[] { 0, 8 }, new[] { 0, 4, 8 },

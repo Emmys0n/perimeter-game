@@ -25,16 +25,18 @@ public sealed class CosmeticTests
     }
 
     [TestMethod]
-    [DataRow(0, 0, "common", "ember")]
-    [DataRow(59, 1, "common", "brass")]
-    [DataRow(60, 0, "discussed", "signal")]
-    [DataRow(85, 0, "excellent", "jade")]
-    [DataRow(95, 0, "legendary", "neon")]
-    [DataRow(99, 0, "legendary", "neon")]
+    [DataRow(0, 0, "common", "lada")]
+    [DataRow(59, 5, "common", "youtube")]
+    [DataRow(60, 0, "discussed", "tri-korochki")]
+    [DataRow(84, 3, "discussed", "starik-khinkalych")]
+    [DataRow(85, 0, "excellent", "kinopoisk")]
+    [DataRow(94, 1, "excellent", "yandex")]
+    [DataRow(95, 0, "legendary", "chizhik")]
+    [DataRow(99, 0, "legendary", "chizhik")]
     public void StarterBoxChoosesRarityBeforeCard(int ticket, int cardIndex, string rarity, string id)
     {
         var catalog = new CosmeticCatalog();
-        var remaining = catalog.Cards.Where(card => card.Id != CosmeticSelection.DefaultId).ToArray();
+        var remaining = catalog.StarterRewards.ToArray();
         var rolls = new Queue<int>([ticket, cardIndex]);
         var card = CosmeticService.DrawReward(remaining, catalog, _ => rolls.Dequeue());
 
@@ -46,7 +48,7 @@ public sealed class CosmeticTests
     public void StarterBoxOnlyRollsAmongRaritiesWithUnownedCards()
     {
         var catalog = new CosmeticCatalog();
-        var remaining = catalog.Cards.Where(card => card.Rarity is "discussed" or "legendary").ToArray();
+        var remaining = catalog.StarterRewards.Where(card => card.Rarity is "discussed" or "legendary").ToArray();
         var limits = new List<int>();
         var card = CosmeticService.DrawReward(remaining, catalog, limit =>
         {
@@ -73,9 +75,9 @@ public sealed class CosmeticTests
         var profile = service.Read(host);
         Assert.AreEqual(legacySelection, profile.Selection);
         CollectionAssert.Contains(profile.Inventory, new CosmeticCard(CosmeticItem.Cells, "brass", "common"));
-        Assert.AreEqual(3, profile.StarterBoxes);
+        Assert.AreEqual(13, profile.StarterBoxes);
 
-        var locked = new CosmeticSelection("jade", "neon");
+        var locked = new CosmeticSelection("jade", "chizhik");
         Assert.AreEqual("cosmetic_locked", service.Equip(host.Id, locked));
         Assert.AreEqual(legacySelection, store.Get(host.Id));
         var rewards = new HashSet<CosmeticItem>();
@@ -93,9 +95,10 @@ public sealed class CosmeticTests
         }
 
         Assert.AreEqual("no_starter_boxes", service.OpenStarterBox(host, 0).Error);
+        CollectionAssert.AreEquivalent(catalog.StarterRewards.Select(card => card.Key()).ToArray(), rewards.ToArray());
         Assert.IsNull(service.Equip(host.Id, locked));
         Assert.AreEqual("cosmetic_locked", service.Equip(guest.Id, locked));
-        Assert.AreEqual(5, service.Read(guest).StarterBoxes);
+        Assert.AreEqual(13, service.Read(guest).StarterBoxes);
 
         var restored = new CosmeticService(new SqliteCosmeticStore(fixture.Reopen()), catalog).Read(host);
         Assert.AreEqual(0, restored.StarterBoxes);

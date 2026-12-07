@@ -23,12 +23,11 @@ namespace Perimeter
         private int version;
         private bool cells;
         private bool busy;
-        private bool loaded;
         private string login;
         private string diceDraft;
         private string cellDraft;
         private string notice;
-        private CosmeticSelection saved;
+        private CosmeticProfile profile;
 
         public CosmeticProfileScreen(PrototypeUi ui, IPlayerCosmeticsApi api, IMatchCosmeticCatalog catalog,
             IBoardCatalog boards, IBoardSkinCatalog skins, Action<IEnumerator> run, Action changed)
@@ -58,8 +57,7 @@ namespace Perimeter
         {
             version++;
             login = null;
-            loaded = false;
-            saved = null;
+            profile = null;
             notice = null;
             busy = false;
             ClearView();
@@ -73,17 +71,18 @@ namespace Perimeter
             var palette = skin.Palette;
             const float width = 866;
             root = ui.Surface(parent, "Кабинет", (size.x - width) / 2, 99, width, 516, InterfaceTheme.Panel);
-            ui.Label(root, "Личный кабинет", 24, 17, 473, 48, 28, Hex(palette.ink), FontStyle.Bold);
+            ui.Label(root, "Инвентарь", 24, 17, 473, 48, 28, Hex(palette.ink), FontStyle.Bold);
             ui.Label(root, login, 24, 65, 600, 31, 17, Hex(palette.muted));
             Button("Назад", width - 142, 25, 118, false, true, () => { Close(); changed(); });
 
-            if (!loaded)
+            if (profile == null)
             {
                 ui.Label(root, notice ?? "Загружаем выбор…", 24, 137, 640, 40, 16, Hex(palette.muted));
                 if (!busy) Button("Повторить", 24, 186, 176, true, true, () => run(Change(null)));
                 return;
             }
 
+            var saved = profile.selection;
             Button("Кубики", 24, 111, 167, !cells, true, () => Switch(false));
             Button("Клетки", 201, 111, 167, cells, true, () => Switch(true));
             var options = cells ? catalog.Cells.Select(style => (style.id, style.name)) : catalog.Dice.Select(style => (style.id, style.name));
@@ -92,8 +91,10 @@ namespace Perimeter
             var y = 170f;
             foreach (var (id, name) in options)
             {
-                var caption = id == stored ? name + " · сохранён" : name;
-                Button(caption, 24, y, 344, id == selected, !busy, () =>
+                var owned = id == stored || profile.inventory?.Any(item => item.id == id &&
+                    item.category == (cells ? "cells" : "dice")) == true;
+                var caption = id == stored ? name + " · выбран" : owned ? name : name + " · из лутбокса";
+                Button(caption, 24, y, 344, id == selected, !busy && owned, () =>
                 {
                     if (cells) cellDraft = id;
                     else diceDraft = id;
@@ -109,11 +110,19 @@ namespace Perimeter
             else
                 preview.Dice(sample, catalog.DiceFor(diceDraft), 3, 5, 221, 87, 92);
 
-            Button(busy ? "Сохраняем…" : "Сохранить", 24, 411, 344, true,
+            Button("Применить для следующей партии", 24, 372, 344, true,
                 !busy && (saved.dice != diceDraft || saved.cells != cellDraft),
                 () => run(Change(new CosmeticSelection { dice = diceDraft, cells = cellDraft })));
+
+            ui.Panel(root, "Разделитель", 24, 428, 818, 1, InterfaceTheme.Line);
+            Button($"Открыть лутбокс · {profile.starterBoxes}", 24, 450, 344, true,
+                !busy && profile.starterBoxes > 0, () => run(Change(null, openBox: true)));
+            ui.Label(root, profile.starterBoxes > 0
+                    ? "Бесплатный случайный скин из оставшихся. Без повторов."
+                    : "Все скины стартовой коллекции собраны.",
+                400, 446, 442, 44, 15, Hex(palette.muted));
             if (notice != null)
-                ui.Label(root, notice, 400, 410, 442, 41, 16, Hex(palette.muted));
+                ui.Label(root, notice, 417, 337, 408, 45, 16, Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
         }
 
         private void DrawCellPreview(RectTransform root, CellStyle style)
@@ -134,30 +143,50 @@ namespace Perimeter
             }
         }
 
-        private IEnumerator Change(CosmeticSelection selection)
+        private IEnumerator Change(CosmeticSelection selection, bool openBox = false)
         {
             var epoch = ++version;
             busy = true;
             notice = null;
             RefreshView();
             ApiReply<CosmeticProfile> reply = null;
-            if (selection == null)
+            if (openBox)
+                yield return api.OpenStarterBox(profile.starterBoxes, result => reply = result);
+            else if (selection == null)
                 yield return api.ReadCosmetics(result => reply = result);
             else
                 yield return api.SaveCosmetics(selection, result => reply = result);
 
             if (version != epoch) yield break;
+            // A response can be lost after the server grants the reward, or another tab can open a box.
+            if (openBox && reply?.Payload == null)
+                yield return api.ReadCosmetics(result => reply = result);
+            if (version != epoch) yield break;
+
             busy = false;
             if (reply?.Payload?.selection != null)
             {
-                saved = reply.Payload.selection;
-                diceDraft = saved.dice;
-                cellDraft = saved.cells;
-                loaded = true;
-                notice = selection == null ? null : "Сохранено для следующей партии";
+                profile = reply.Payload;
+                if (!openBox)
+                {
+                    diceDraft = profile.selection.dice;
+                    cellDraft = profile.selection.cells;
+                    notice = selection == null ? null : "Сохранено для следующей партии";
+                }
+                else if (profile.reward is { } reward && !string.IsNullOrEmpty(reward.id))
+                {
+                    cells = reward.category == "cells";
+                    if (cells) cellDraft = reward.id;
+                    else diceDraft = reward.id;
+                    var name = cells ? catalog.CellsFor(reward.id).name : catalog.DiceFor(reward.id).name;
+                    notice = $"Выпал скин «{name}»";
+                }
+                else
+                    notice = "Инвентарь обновлён. Проверьте полученные скины.";
             }
             else
-                notice = "Не удалось загрузить или сохранить выбор. Попробуйте снова.";
+                notice = openBox ? "Не удалось открыть лутбокс. Попробуйте снова."
+                    : "Не удалось загрузить или сохранить выбор. Попробуйте снова.";
             RefreshView();
         }
 

@@ -1,5 +1,10 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Perimeter.Server.Accounts;
 using Perimeter.Server.Cosmetics;
 using Perimeter.Server.Matches;
 using Perimeter.Server.Rooms;
@@ -17,6 +22,68 @@ public sealed class CosmeticTests
         Assert.IsTrue(catalog.Contains(new CosmeticSelection("jade", "brass")));
         Assert.IsFalse(catalog.Contains(new CosmeticSelection("brass", "jade")));
         Assert.IsFalse(catalog.Contains(new CosmeticSelection("missing", "classic")));
+    }
+
+    [TestMethod]
+    public void StarterBoxesUnlockUniqueItemsAndPreservePreviouslyEquippedStyles()
+    {
+        using var fixture = new CosmeticDatabase();
+        var catalog = new CosmeticCatalog();
+        var host = new CurrentAccount(1, "Host");
+        var guest = new CurrentAccount(2, "Guest");
+        var legacySelection = new CosmeticSelection("jade", "brass");
+        new SqliteCosmeticStore(fixture.Database).Save(host.Id, legacySelection);
+
+        var store = new SqliteCosmeticStore(fixture.Reopen());
+        var service = new CosmeticService(store, catalog);
+        var profile = service.Read(host);
+        Assert.AreEqual(legacySelection, profile.Selection);
+        CollectionAssert.Contains(profile.Inventory, new CosmeticItem(CosmeticItem.Cells, "brass"));
+        Assert.AreEqual(catalog.Rewards.Count - 2, profile.StarterBoxes);
+
+        var locked = new CosmeticSelection("jade", "neon");
+        Assert.AreEqual("cosmetic_locked", service.Equip(host.Id, locked));
+        Assert.AreEqual(legacySelection, store.Get(host.Id));
+        var rewards = new HashSet<CosmeticItem>();
+        while (profile.StarterBoxes > 0)
+        {
+            var count = profile.StarterBoxes;
+            var (opened, error) = service.OpenStarterBox(host, count);
+            Assert.IsNull(error);
+            Assert.IsNotNull(opened);
+            Assert.IsNotNull(opened.Reward);
+            Assert.IsFalse(profile.Inventory.Contains(opened.Reward));
+            Assert.IsTrue(rewards.Add(opened.Reward));
+            Assert.AreEqual(count - 1, opened.StarterBoxes);
+            profile = opened;
+        }
+
+        Assert.AreEqual("no_starter_boxes", service.OpenStarterBox(host, 0).Error);
+        Assert.IsNull(service.Equip(host.Id, locked));
+        Assert.AreEqual("cosmetic_locked", service.Equip(guest.Id, locked));
+        Assert.AreEqual(catalog.Rewards.Count, service.Read(guest).StarterBoxes);
+
+        var restored = new CosmeticService(new SqliteCosmeticStore(fixture.Reopen()), catalog).Read(host);
+        Assert.AreEqual(0, restored.StarterBoxes);
+        Assert.AreEqual(locked, restored.Selection);
+        CollectionAssert.AreEquivalent(profile.Inventory, restored.Inventory);
+    }
+
+    [TestMethod]
+    public async Task SimultaneousRequestsAndRetriesSpendOnlyOneStarterBox()
+    {
+        using var fixture = new CosmeticDatabase();
+        var account = new CurrentAccount(1, "Host");
+        var service = new CosmeticService(new SqliteCosmeticStore(fixture.Database), new CosmeticCatalog());
+        var count = service.Read(account).StarterBoxes;
+        var results = await Task.WhenAll(
+            Task.Run(() => service.OpenStarterBox(account, count)),
+            Task.Run(() => service.OpenStarterBox(account, count)));
+
+        Assert.HasCount(1, results.Where(result => result.Profile != null));
+        Assert.HasCount(1, results.Where(result => result.Error == "inventory_changed"));
+        Assert.AreEqual("inventory_changed", service.OpenStarterBox(account, count).Error);
+        Assert.AreEqual(count - 1, service.Read(account).StarterBoxes);
     }
 
     [TestMethod]
@@ -56,5 +123,38 @@ public sealed class CosmeticTests
         var game = room.Snapshot(2).Game!;
         Assert.AreEqual(0, game.LastRollSeat);
         Assert.AreEqual(1, game.TurnSeat);
+    }
+
+    private sealed class CosmeticDatabase : IDisposable
+    {
+        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("perimeter-cosmetics-");
+        private readonly IWebHostEnvironment environment;
+        public PerimeterDatabase Database { get; }
+
+        public CosmeticDatabase()
+        {
+            environment = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+            {
+                ContentRootPath = directory.FullName
+            }).Environment;
+            Database = Reopen();
+            using var connection = Database.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO accounts (id, login, login_key, password_hash) VALUES
+                    (1, 'Host', 'host', 'unused'), (2, 'Guest', 'guest', 'unused');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        public PerimeterDatabase Reopen() =>
+            new(Options.Create(new AccountOptions { DatabasePath = "test.db" }), environment);
+
+        public void Dispose()
+        {
+            using (var connection = Database.Open()) SqliteConnection.ClearPool(connection);
+            foreach (var file in directory.EnumerateFiles()) file.Delete();
+            directory.Delete();
+        }
     }
 }

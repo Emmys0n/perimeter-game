@@ -7,6 +7,7 @@
   "cells": [
     {"id":"classic","name":"Оригинал","pattern":"none","tint":"#E9D9B2"},
     {"id":"brass","name":"Латунная рамка","pattern":"corners","tint":"#F3CC7B"},
-    {"id":"signal","name":"Сигнальная полоса","pattern":"stripe","tint":"#81DBDA"}
+    {"id":"signal","name":"Сигнальная полоса","pattern":"stripe","tint":"#81DBDA"},
+    {"id":"neon","name":"Неоновый контур","pattern":"outline","tint":"#CA9EFB"}
   ]
 }

@@ -11,6 +11,13 @@ internal sealed record CosmeticSelection(string Dice, string Cells)
 internal interface ICosmeticCatalog
 {
     bool Contains(CosmeticSelection selection);
+    IReadOnlyList<CosmeticItem> Rewards { get; }
+}
+
+internal sealed record CosmeticItem(string Category, string Id)
+{
+    public const string Dice = "dice";
+    public const string Cells = "cells";
 }
 
 internal sealed class CosmeticCatalog : ICosmeticCatalog
@@ -26,7 +33,12 @@ internal sealed class CosmeticCatalog : ICosmeticCatalog
             ?? throw new InvalidOperationException("Missing cosmetic entries.");
         dice = ReadIds(catalog.Dice);
         cells = ReadIds(catalog.Cells);
+        Rewards = dice.Select(id => new CosmeticItem(CosmeticItem.Dice, id))
+            .Concat(cells.Select(id => new CosmeticItem(CosmeticItem.Cells, id)))
+            .Where(item => item.Id != CosmeticSelection.DefaultId).ToArray();
     }
+
+    public IReadOnlyList<CosmeticItem> Rewards { get; }
 
     public bool Contains(CosmeticSelection selection) => dice.Contains(selection.Dice) && cells.Contains(selection.Cells);
 

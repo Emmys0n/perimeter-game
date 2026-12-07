@@ -141,8 +141,8 @@ namespace Perimeter
                 faces[index] = tile.Art;
                 if (game != null)
                 {
-                    if (groupOwners[index] >= 0 && playerStyles.TryGetValue(groupOwners[index], out var style))
-                        cosmeticView.Cell(tile.Art, cosmetics.CellsFor(style?.cells), tile.ArtSize, tile.ArtHeight);
+                    var style = StyleFor(property);
+                    if (style != null) cosmeticView.Cell(tile.Art, style, tile.ArtSize, tile.ArtHeight);
                     if (property != null)
                         tiles.DrawBranches(tile.Art, property.level, 2, property.mortgaged ? tile.ArtHeight - 16 : 1,
                             tile.ArtSize - 4, property.level == 5 ? 12 : 8);
@@ -162,11 +162,9 @@ namespace Perimeter
             {
                 var cell = definition.Cells[selectedCell];
                 var owner = game == null ? null : Array.Find(game.properties, item => item.position == selectedCell);
-                var style = groupOwners != null && playerStyles.TryGetValue(groupOwners[selectedCell], out var selection)
-                    ? cosmetics.CellsFor(selection?.cells) : null;
                 DrawCellCard(center, centerSize, room, skin, cell, selectedCell, owner,
                     owner != null && groupOwners[selectedCell] == owner.seat,
-                    IsSelectedCorner(cell, selectedCell) ? cornerName : null, () => Select(-1), viewer, busy, style);
+                    IsSelectedCorner(cell, selectedCell) ? cornerName : null, () => Select(-1), viewer, busy, StyleFor(owner));
             }
             else if (game != null)
                 DrawTableCenter(center, centerSize, room, skin, definition, busy, notice, redraw);
@@ -177,6 +175,10 @@ namespace Perimeter
                 ui.Label(center, RoomScreen.CellCountLabel(room.cellCount), 0, centerSize / 2 - 24, centerSize, 48, 28,
                     Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
             }
+
+            CellStyle StyleFor(RoomProperty property) =>
+                property != null && playerStyles.TryGetValue(property.seat, out var selection)
+                    ? cosmetics.CellsFor(selection?.cells) : null;
 
             void Select(int index)
             {

@@ -11,6 +11,7 @@ namespace Perimeter
     {
         IEnumerator ReadCosmetics(Action<ApiReply<CosmeticProfile>> completed);
         IEnumerator SaveCosmetics(CosmeticSelection selection, Action<ApiReply<CosmeticProfile>> completed);
+        IEnumerator OpenStarterBox(int expectedBoxes, Action<ApiReply<CosmeticProfile>> completed);
     }
 
     internal interface IMatchCosmeticCatalog
@@ -69,6 +70,16 @@ namespace Perimeter
     {
         public string login;
         public CosmeticSelection selection;
+        public CosmeticItem[] inventory;
+        public int starterBoxes;
+        public CosmeticItem reward;
+    }
+
+    [Serializable]
+    internal sealed class CosmeticItem
+    {
+        public string category;
+        public string id;
     }
 
     [Serializable]
@@ -123,6 +134,14 @@ namespace Perimeter
             if (style.pattern == "stripe")
             {
                 ui.Panel(tile, style.id, weight, weight, width - 2 * weight, 2 * weight, tint);
+                return;
+            }
+            if (style.pattern == "outline")
+            {
+                ui.Panel(tile, style.id, 0, 0, width, weight, tint);
+                ui.Panel(tile, style.id, 0, height - weight, width, weight, tint);
+                ui.Panel(tile, style.id, 0, weight, weight, height - 2 * weight, tint);
+                ui.Panel(tile, style.id, width - weight, weight, weight, height - 2 * weight, tint);
                 return;
             }
 

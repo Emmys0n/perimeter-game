@@ -35,6 +35,16 @@ internal sealed class PerimeterDatabase
                 dice_skin TEXT NOT NULL,
                 cell_skin TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS account_cosmetic_items (
+                account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                category TEXT NOT NULL CHECK (category IN ('dice', 'cells')),
+                skin_id TEXT NOT NULL,
+                PRIMARY KEY (account_id, category, skin_id)
+            );
+            INSERT OR IGNORE INTO account_cosmetic_items (account_id, category, skin_id)
+                SELECT account_id, 'dice', dice_skin FROM account_cosmetics WHERE dice_skin <> 'classic';
+            INSERT OR IGNORE INTO account_cosmetic_items (account_id, category, skin_id)
+                SELECT account_id, 'cells', cell_skin FROM account_cosmetics WHERE cell_skin <> 'classic';
             CREATE TABLE IF NOT EXISTS sessions (
                 token_hash TEXT PRIMARY KEY NOT NULL,
                 account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

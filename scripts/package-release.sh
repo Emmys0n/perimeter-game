@@ -34,6 +34,6 @@ mv "$stage/index.html" "$stage/web/index.html"
 "${PERIMETER_DOTNET:-dotnet}" publish Server/Perimeter.Server.csproj --configuration Release \
     -p:RestoreLockedMode=true -p:UseAppHost=false --output "$stage/server"
 printf '%s\n' "$version" > "$stage/server/release-id.txt"
-tar -czf "$stage/$archive" -C "$stage" server web
+COPYFILE_DISABLE=1 tar -czf "$stage/$archive" -C "$stage" server web
 ln "$stage/$archive" "$output/$archive"
 printf 'Release package: %s\n' "$output/$archive"

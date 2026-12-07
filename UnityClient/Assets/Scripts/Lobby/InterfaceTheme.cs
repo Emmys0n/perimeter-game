@@ -31,20 +31,9 @@ namespace Perimeter
         public static Sprite Illustration(string id)
         {
             if (Illustrations.TryGetValue(id, out var sprite)) return sprite;
-            var asset = Resources.Load<TextAsset>("InterfaceArt/" + id);
-            if (asset == null) return null;
             var boardIcons = id is "BoardIcons" or "BrandLogos";
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, boardIcons)
-            {
-                name = id,
-                filterMode = boardIcons ? FilterMode.Trilinear : FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            if (!ImageConversion.LoadImage(texture, asset.bytes, true))
-            {
-                Object.Destroy(texture);
-                return null;
-            }
+            var texture = PrototypeUi.LoadResourceTexture("InterfaceArt/" + id, id, boardIcons);
+            if (texture == null) return null;
 
             sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(.5f, .5f),
                 100, 0, SpriteMeshType.FullRect);

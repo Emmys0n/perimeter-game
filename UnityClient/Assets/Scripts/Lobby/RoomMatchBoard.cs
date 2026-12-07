@@ -134,15 +134,15 @@ namespace Perimeter
                 } : null;
                 var selected = index == selectedCell || (splitJail && index + 1 == selectedCell) ||
                     (section == TableSection.Trade && tradeScreen.Contains(index));
+                var style = StyleFor(property);
                 var tile = tiles.Draw(board, definition, index, step, skin, property?.seat, selected,
                     () => Select(cellIndex), property?.mortgaged == true, cornerLabel, property?.level ?? 0, room.corner,
                     splitJail ? () => Select(cellIndex + 1) : null,
-                    property is { hasRent: true } ? RentLabel(property, cell) : null);
+                    property is { hasRent: true } ? RentLabel(property, cell) : null, cosmetics.CellArt(style));
                 faces[index] = tile.Art;
                 if (game != null)
                 {
-                    if (groupOwners[index] >= 0 && playerStyles.TryGetValue(groupOwners[index], out var style))
-                        cosmeticView.Cell(tile.Art, cosmetics.CellsFor(style?.cells), tile.ArtSize, tile.ArtHeight);
+                    if (style != null) cosmeticView.Cell(tile.Art, style, tile.ArtSize, tile.ArtHeight);
                     if (property != null)
                         tiles.DrawBranches(tile.Art, property.level, 2, property.mortgaged ? tile.ArtHeight - 16 : 1,
                             tile.ArtSize - 4, property.level == 5 ? 12 : 8);
@@ -162,11 +162,9 @@ namespace Perimeter
             {
                 var cell = definition.Cells[selectedCell];
                 var owner = game == null ? null : Array.Find(game.properties, item => item.position == selectedCell);
-                var style = groupOwners != null && playerStyles.TryGetValue(groupOwners[selectedCell], out var selection)
-                    ? cosmetics.CellsFor(selection?.cells) : null;
                 DrawCellCard(center, centerSize, room, skin, cell, selectedCell, owner,
                     owner != null && groupOwners[selectedCell] == owner.seat,
-                    IsSelectedCorner(cell, selectedCell) ? cornerName : null, () => Select(-1), viewer, busy, style);
+                    IsSelectedCorner(cell, selectedCell) ? cornerName : null, () => Select(-1), viewer, busy, StyleFor(owner));
             }
             else if (game != null)
                 DrawTableCenter(center, centerSize, room, skin, definition, busy, notice, redraw);
@@ -177,6 +175,10 @@ namespace Perimeter
                 ui.Label(center, RoomScreen.CellCountLabel(room.cellCount), 0, centerSize / 2 - 24, centerSize, 48, 28,
                     Hex(palette.ink), FontStyle.Bold, TextAnchor.MiddleCenter);
             }
+
+            CellStyle StyleFor(RoomProperty property) =>
+                property != null && playerStyles.TryGetValue(property.seat, out var selection)
+                    ? cosmetics.CellsFor(selection?.cells) : null;
 
             void Select(int index)
             {
@@ -209,8 +211,12 @@ namespace Perimeter
             ui.Button(closeButton, () => close());
 
             const float pictureWidth = 81;
-            var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51, Hex(palette.raised));
-            if (standard && cell.EffectId is ("fee" or "diamond"))
+            var cosmeticArt = cosmetics.CellArt(style);
+            var picture = ui.Surface(card, "Изображение клетки", 14, 45, pictureWidth, 51,
+                cosmeticArt != null ? MatchCosmeticView.ArtBackground : Hex(palette.raised));
+            if (cosmeticArt != null)
+                ui.FitTexture(picture, cosmeticArt, 4, 4, pictureWidth - 8, 43);
+            else if (standard && cell.EffectId is ("fee" or "diamond"))
                 tiles.DrawFeeIcon(picture, cell, 3, 2, pictureWidth - 6, 47);
             else if (standard && cell.EffectId != "corner-rest")
                 tiles.DrawIcon(picture, cell, room.corner, 3, 2, pictureWidth - 6, 47, skin.CellBrand(cell));
@@ -244,14 +250,13 @@ namespace Perimeter
                         ui.Label(card, RoomScreen.Message("trade_branches"), 14, 213, size - 28, 24, 13, muted);
                 }
 
-                var auction = room.game.phase == "auction";
-                var activeSeat = auction ? room.game.auction?.bidderSeat : room.game.turnSeat;
-                if (viewer != null && owner?.seat == viewer.seat && activeSeat == viewer.seat && room.game.phase != "finished")
+                var game = room.game;
+                if (viewer != null && owner?.seat == viewer.seat && game.actionSeat == viewer.seat && game.phase is not ("start" or "finished"))
                 {
                     var value = Mathf.Max(1, cell.Price / 2);
                     var action = owner.mortgaged ? "redeem" : "mortgage";
                     var title = owner.mortgaged ? "Выкупить · " : "Залог · ";
-                    var split = !auction && cell.BranchLimit > 0;
+                    var split = game.phase is not ("auction" or "payment" or "jailpayment") && cell.BranchLimit > 0;
                     var actionWidth = split ? (size - 36) / 2 : size - 28;
                     var actions = ui.Box(card, "Действия клетки", 14, size - 40, size - 28, 34);
                     MoveButton(actions, room, skin, title + Thousands(value), action, 0, actionWidth,
@@ -404,6 +409,11 @@ namespace Perimeter
                 "auction_offer" => $"{player} может сделать ставку {Money(last.amount)} за «{tile}».",
                 "auction_bid" => $"{player} предлагает {Money(last.amount)} за «{tile}».",
                 "auction_debt_paid" => $"{player} погашает долг {Money(last.amount)} перед ставкой.",
+                "debt_paid" => $"{player} погашает долг {Money(last.amount)}.",
+                "birthday_due" => $"{player} должен подарить игроку «{PlayerName(room, last.recipientSeat)}» {Money(last.amount)} на день рождения.",
+                "birthday_paid" => $"{player} дарит игроку «{PlayerName(room, last.recipientSeat)}» {Money(last.amount)} на день рождения.",
+                "turn_started" => $"{player} начинает ход.",
+                "turn_ended" => $"{player} завершает ход.",
                 "auction_pass" => $"{player} пасует на аукционе.",
                 "auction_win" => $"{player} выигрывает аукцион и покупает «{tile}» за {Money(last.amount)}.",
                 "auction_unsold" => $"Торги по «{tile}» завершились без ставок.",

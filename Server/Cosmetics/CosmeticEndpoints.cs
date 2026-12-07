@@ -9,21 +9,31 @@ internal static class CosmeticEndpoints
         _ = app.Services.GetRequiredService<ICosmeticCatalog>();
         var profile = app.MapGroup("/api/cosmetics").RequireRateLimiting(AccountEndpoints.SessionRateLimit);
 
-        profile.MapGet("", (HttpContext context, AccountService accounts, ICosmeticStore store) =>
-            ForAccount(context, accounts, account => Results.Ok(new { account.Login, Selection = store.Get(account.Id) })));
+        profile.MapGet("", (HttpContext context, AccountService accounts, CosmeticService cosmetics) =>
+            ForAccount(context, accounts, account => Results.Ok(cosmetics.Read(account))));
         profile.MapPost("", (SelectionRequest request, HttpContext context, AccountService accounts,
-                ICosmeticStore store, ICosmeticCatalog catalog) =>
+                CosmeticService cosmetics) =>
             ForAccount(context, accounts, account =>
             {
                 if (request is not { Dice: { } dice, Cells: { } cells })
                     return Results.BadRequest(new { Code = "invalid_cosmetics" });
 
-                var selection = new CosmeticSelection(dice, cells);
-                if (!catalog.Contains(selection))
-                    return Results.BadRequest(new { Code = "invalid_cosmetics" });
+                return cosmetics.Equip(account.Id, new(dice, cells)) switch
+                {
+                    null => Results.Ok(cosmetics.Read(account)),
+                    "cosmetic_locked" => Results.Conflict(new { Code = "cosmetic_locked" }),
+                    var error => Results.BadRequest(new { Code = error })
+                };
+            }));
+        profile.MapPost("/starter-box/open", (OpenBoxRequest request, HttpContext context, AccountService accounts,
+                CosmeticService cosmetics) =>
+            ForAccount(context, accounts, account =>
+            {
+                if (request.ExpectedBoxes is not int expected || expected < 0)
+                    return Results.BadRequest(new { Code = "invalid_box_count" });
 
-                store.Save(account.Id, selection);
-                return Results.Ok(new { account.Login, Selection = selection });
+                var (result, error) = cosmetics.OpenStarterBox(account, expected);
+                return result != null ? Results.Ok(result) : Results.Conflict(new { Code = error });
             }));
     }
 
@@ -33,4 +43,5 @@ internal static class CosmeticEndpoints
             : AccountEndpoints.Unauthorized();
 
     private sealed record SelectionRequest(string? Dice, string? Cells);
+    private sealed record OpenBoxRequest(int? ExpectedBoxes);
 }

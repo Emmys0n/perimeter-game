@@ -32,9 +32,11 @@ public sealed class MarketBranchTests
         var match = Create([new(1, 0), new(3, 0)], MatchPhase.End);
         Assert.IsNull(match.Act(0, MatchAction.Improve, NoRoll, 1));
         Assert.IsNull(match.Act(0, MatchAction.End, NoRoll));
+        Assert.IsNull(match.Act(1, MatchAction.Start, NoRoll));
         Assert.IsNull(match.Act(1, MatchAction.Roll, () => new DiceRoll(1, 2)));
         Assert.IsNull(match.Act(1, MatchAction.End, NoRoll));
         Assert.AreEqual(0, match.State.TurnIndex);
+        Assert.IsNull(match.Act(0, MatchAction.Start, NoRoll));
         Assert.AreEqual("branch_even_build", match.Act(0, MatchAction.Improve, NoRoll, 1));
         Assert.IsNull(match.Act(0, MatchAction.Improve, NoRoll, 3));
         CollectionAssert.AreEqual(new[] { 1, 1 }, match.State.Properties.Select(property => property.Level).ToArray());

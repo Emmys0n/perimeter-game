@@ -37,6 +37,10 @@ namespace Perimeter
         public IEnumerator SaveCosmetics(CosmeticSelection selection, Action<ApiReply<CosmeticProfile>> completed) =>
             Send("/api/cosmetics", UnityWebRequest.kHttpVerbPOST, JsonUtility.ToJson(selection), completed);
 
+        public IEnumerator OpenStarterBox(int expectedBoxes, Action<ApiReply<CosmeticProfile>> completed) =>
+            Send("/api/cosmetics/starter-box/open", UnityWebRequest.kHttpVerbPOST,
+                JsonUtility.ToJson(new StarterBoxRequest { expectedBoxes = expectedBoxes }), completed);
+
         public IEnumerator Current(Action<ApiReply<RoomData>> completed) =>
             Send("/api/rooms/current", UnityWebRequest.kHttpVerbGET, null, completed);
 
@@ -78,6 +82,9 @@ namespace Perimeter
 
         [Serializable]
         private sealed class Credentials { public string login; public string password; }
+
+        [Serializable]
+        private sealed class StarterBoxRequest { public int expectedBoxes; }
 
         [Serializable]
         private sealed class ErrorData { public string code = null; }

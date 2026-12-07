@@ -62,9 +62,12 @@ namespace Perimeter
             ui = new PrototypeUi();
             nightDistrict = Illustration("NightDistrict");
             roomScreen = new RoomScreen(ui, rooms, boards, skins, cosmetics, command => StartCoroutine(rooms.Execute(command)), ReturnToLobby);
-            profileScreen = new CosmeticProfileScreen(ui, cosmeticsApi, cosmetics, boards, skins, routine => StartCoroutine(routine), Render);
+            var boxAudio = gameObject.AddComponent<AudioSource>();
+            boxAudio.playOnAwake = false;
+            profileScreen = new CosmeticProfileScreen(ui, cosmeticsApi, cosmetics, boards, skins, boxAudio,
+                routine => StartCoroutine(routine), Render);
 
-            var camera = new GameObject("Lobby Camera", typeof(Camera)).GetComponent<Camera>();
+            var camera = new GameObject("Lobby Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>();
             camera.transform.SetParent(transform, false);
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Background;

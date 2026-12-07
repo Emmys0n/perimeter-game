@@ -111,6 +111,12 @@ public sealed class MatchTableTests
         Assert.AreEqual("invalid_room_message", room.SendMessage(1, "  "));
         Assert.AreEqual("invalid_room_message", room.SendMessage(1, new string('a', 241)));
 
+        Assert.AreEqual("start", room.Snapshot(1).Game!.Phase);
+        Assert.AreEqual("invalid_match_action", room.Play(1, room.Revision, MatchAction.Roll, Catalog, () => throw new AssertFailedException()));
+        var startRevision = room.Revision;
+        Assert.AreEqual("not_your_turn", room.Play(2, startRevision, MatchAction.Start, Catalog, () => throw new AssertFailedException()));
+        Assert.IsNull(room.Play(1, startRevision, MatchAction.Start, Catalog, () => throw new AssertFailedException()));
+        Assert.AreEqual("match_changed", room.Play(1, startRevision, MatchAction.Start, Catalog, () => throw new AssertFailedException()));
         Assert.IsNull(room.Play(1, room.Revision, MatchAction.Roll, Catalog, () => new DiceRoll(5, 6)));
         var revision = room.Revision;
         Assert.IsNull(room.SendMessage(2, " Удачи! "));

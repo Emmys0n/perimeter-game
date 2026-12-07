@@ -24,7 +24,7 @@ internal sealed class Room
         Match = match;
         Revision = revision;
         this.members = members.ToList();
-        Game = Started ? game ?? CreateGame() : null;
+        Game = match != null ? game ?? CreateGame(match) : null;
         if (graceExtension > 0 && Game?.Debts is { Length: > 0 } debts)
             Game = Game with { Debts = debts.Select(debt => debt with { DueRound = debt.DueRound + graceExtension }).ToArray() };
     }
@@ -133,7 +133,7 @@ internal sealed class Room
         var reason = StartBlocker();
         if (reason != null) return reason;
         Match = MatchConfiguration.Perimeter;
-        Game = CreateGame() with { StartedAt = clock.GetUtcNow().ToUnixTimeSeconds() };
+        Game = CreateGame(Match) with { StartedAt = clock.GetUtcNow().ToUnixTimeSeconds() };
         Revision++;
         return null;
     }
@@ -181,11 +181,11 @@ internal sealed class Room
         return null;
     }
 
-    private MatchState CreateGame() => ClassicMatch.Create(members.Select(member =>
+    private MatchState CreateGame(MatchConfiguration configuration) => ClassicMatch.Create(members.Select(member =>
     {
         var seat = member.Seat ?? throw new InvalidOperationException("A started match has an unseated player.");
         return new MatchSeat(seat, Mode.Teams ? seat / Mode.TeamSize : seat, member.Skins);
-    }), Settings.Economy);
+    }), Settings.Economy, configuration.MarketRules);
 
     public string? Leave(long accountId)
     {
@@ -238,7 +238,8 @@ internal sealed class Room
                 }).ToArray(), Game.Winners, Game.RecentEvents ?? [], Game.Doubles > 0 && Game.Phase == MatchPhase.Roll,
                 Game.Jackpot, (Game.Trades ?? []).Where(trade => viewer.Seat is { } seat && trade.Involves(seat)).ToArray(),
                 Game.LastRollSeat, Game.StartedAt, Game.FinishedAt, Game.RollNumber, Game.AfterJailMove, Game.Auction,
-                Game.PaymentDue?.Amount ?? 0, Game.PaymentDue?.Title, Game.PendingEvent),
+                Game.PaymentDue?.Amount ?? 0, Game.PaymentDue?.Title, Game.PendingEvent, Game.ActionSeat,
+                Game.PaymentDue?.ActiveCharges.FirstOrDefault()?.CreditorSeat ?? -1),
             configuration.MarketRules ? MatchOptions.ExactStartBonus : 0);
     }
 
@@ -273,7 +274,8 @@ internal sealed record RoomSnapshot(string Code, string Mode, string Theme, stri
 internal sealed record RoomGameSnapshot(int Round, int TurnSeat, string Phase, DiceRoll? LastRoll, MatchEvent? LastEvent,
     RoomProperty[] Properties, RoomMatchPlayer[] Players, int[] Winners, MatchEvent[] RecentEvents, bool BonusRoll,
     int Jackpot, MatchTrade[] Trades, int LastRollSeat, long StartedAt, long FinishedAt, int RollNumber, bool AfterJailMove,
-    MatchAuction? Auction, int PaymentAmount, string? PaymentTitle, MatchPendingEvent? PendingEvent);
+    MatchAuction? Auction, int PaymentAmount, string? PaymentTitle, MatchPendingEvent? PendingEvent,
+    int ActionSeat, int PaymentRecipientSeat);
 internal sealed record RoomProperty(int Position, int Seat, bool Mortgaged, int Level, bool HasRent, int Rent, bool DiceRent,
     string? BranchBuildBlocker, int BranchSalePrice, bool TradeBlocked);
 internal sealed record RoomMatchPlayer(int Seat, int Team, int Position, int Balance, bool Eliminated, bool Jailed,

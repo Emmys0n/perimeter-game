@@ -165,7 +165,11 @@ public sealed class MarketRulesTests
         Assert.AreEqual(new PropertyOwner(1, 2), resumed.State.Properties.Single());
         Assert.AreEqual(15200, resumed.State.Players[2].Balance);
         Assert.AreEqual(16000, resumed.State.Players[1].Balance);
-        Assert.AreEqual(1, resumed.State.TurnIndex);
+        Assert.AreEqual(0, resumed.State.TurnIndex);
+        Assert.AreEqual(MatchPhase.End, resumed.State.Phase);
+        Assert.IsNull(resumed.Act(0, MatchAction.End, UnexpectedRoll));
+        Assert.AreEqual(MatchPhase.Start, resumed.State.Phase);
+        Assert.AreEqual(1, resumed.State.ActionSeat);
     }
 
     [TestMethod]
@@ -179,7 +183,8 @@ public sealed class MarketRulesTests
         Assert.IsNull(match.Act(2, MatchAction.AuctionPass, UnexpectedRoll));
         Assert.HasCount(0, match.State.Properties);
         Assert.IsNull(match.State.Auction);
-        Assert.AreEqual(1, match.State.TurnIndex);
+        Assert.AreEqual(0, match.State.TurnIndex);
+        Assert.AreEqual(MatchPhase.End, match.State.Phase);
     }
 
     [TestMethod]
@@ -248,6 +253,26 @@ public sealed class MarketRulesTests
         Assert.AreEqual(16150, match.State.Players[0].Balance);
         Assert.AreEqual(0, match.State.TurnIndex);
         Assert.IsNull(match.Act(1, MatchAction.AuctionBid, UnexpectedRoll));
+    }
+
+    [TestMethod]
+    public void RaisingCashDoesNotAutomaticallyPayAnOutstandingDebt()
+    {
+        var state = Initial() with
+        {
+            Properties = [new(1, 0)],
+            Debts = [new(0, 1, 3, 250, 5, MatchDebtPurpose.Rent)]
+        };
+        state.Players[0] = state.Players[0] with { Balance = 0 };
+        var match = Create(state);
+        Assert.IsNull(match.Act(0, MatchAction.Mortgage, UnexpectedRoll, 1));
+        Assert.AreEqual(300, match.State.Players[0].Balance);
+        Assert.AreEqual(16000, match.State.Players[1].Balance);
+        Assert.HasCount(1, match.State.Debts!);
+        Assert.IsNull(match.Act(0, MatchAction.PayDebt, UnexpectedRoll));
+        Assert.AreEqual(50, match.State.Players[0].Balance);
+        Assert.AreEqual(16250, match.State.Players[1].Balance);
+        Assert.HasCount(0, match.State.Debts!);
     }
 
     [TestMethod]

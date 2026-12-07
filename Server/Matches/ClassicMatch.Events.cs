@@ -27,8 +27,11 @@ internal sealed partial class ClassicMatch
                 Award(pending.Amount, "chance_credit", pending.Title);
                 break;
             case "collect":
-                CollectFromOpponents(pending.Amount, pending.Title);
-                break;
+                var charges = OpponentIndexes().OrderBy(TurnDistance).Select(index =>
+                    new MatchPaymentCharge(pending.Amount, Current.Seat, State.Players[index].Seat)).ToArray();
+                if (charges.Length == 0) break;
+                RequirePayment(MatchDebtPurpose.Birthday, charges, pending.Title);
+                return;
             case "jackpot":
                 State = State with { Jackpot = 0 };
                 Award(pending.Amount, "jackpot");
@@ -65,6 +68,8 @@ internal sealed partial class ClassicMatch
         }
         AfterLanding();
     }
+
+    private int TurnDistance(int index) => (index - State.TurnIndex + State.Players.Length) % State.Players.Length;
 }
 
 internal sealed record MatchPendingEvent(string Kind, string Title, int Amount = 0, int Destination = -1, int Steps = 0,

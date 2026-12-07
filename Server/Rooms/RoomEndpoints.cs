@@ -43,6 +43,7 @@ internal static class RoomEndpoints
                 var action = request.GameAction switch
                 {
                     "roll" => MatchAction.Roll, "buy" => MatchAction.Buy, "end" => MatchAction.End,
+                    "start-turn" => MatchAction.Start, "pay-debt" => MatchAction.PayDebt,
                     "forfeit" => MatchAction.Forfeit, "mortgage" => MatchAction.Mortgage,
                     "redeem" => MatchAction.Redeem, "roulette-play" => MatchAction.RoulettePlay,
                     "roulette-pass" => MatchAction.RoulettePass, "improve" => MatchAction.Improve,

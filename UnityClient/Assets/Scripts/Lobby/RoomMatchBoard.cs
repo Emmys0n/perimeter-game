@@ -244,14 +244,13 @@ namespace Perimeter
                         ui.Label(card, RoomScreen.Message("trade_branches"), 14, 213, size - 28, 24, 13, muted);
                 }
 
-                var auction = room.game.phase == "auction";
-                var activeSeat = auction ? room.game.auction?.bidderSeat : room.game.turnSeat;
-                if (viewer != null && owner?.seat == viewer.seat && activeSeat == viewer.seat && room.game.phase != "finished")
+                var game = room.game;
+                if (viewer != null && owner?.seat == viewer.seat && game.actionSeat == viewer.seat && game.phase is not ("start" or "finished"))
                 {
                     var value = Mathf.Max(1, cell.Price / 2);
                     var action = owner.mortgaged ? "redeem" : "mortgage";
                     var title = owner.mortgaged ? "Выкупить · " : "Залог · ";
-                    var split = !auction && cell.BranchLimit > 0;
+                    var split = game.phase is not ("auction" or "payment" or "jailpayment") && cell.BranchLimit > 0;
                     var actionWidth = split ? (size - 36) / 2 : size - 28;
                     var actions = ui.Box(card, "Действия клетки", 14, size - 40, size - 28, 34);
                     MoveButton(actions, room, skin, title + Thousands(value), action, 0, actionWidth,
@@ -404,6 +403,11 @@ namespace Perimeter
                 "auction_offer" => $"{player} может сделать ставку {Money(last.amount)} за «{tile}».",
                 "auction_bid" => $"{player} предлагает {Money(last.amount)} за «{tile}».",
                 "auction_debt_paid" => $"{player} погашает долг {Money(last.amount)} перед ставкой.",
+                "debt_paid" => $"{player} погашает долг {Money(last.amount)}.",
+                "birthday_due" => $"{player} должен подарить игроку «{PlayerName(room, last.recipientSeat)}» {Money(last.amount)} на день рождения.",
+                "birthday_paid" => $"{player} дарит игроку «{PlayerName(room, last.recipientSeat)}» {Money(last.amount)} на день рождения.",
+                "turn_started" => $"{player} начинает ход.",
+                "turn_ended" => $"{player} завершает ход.",
                 "auction_pass" => $"{player} пасует на аукционе.",
                 "auction_win" => $"{player} выигрывает аукцион и покупает «{tile}» за {Money(last.amount)}.",
                 "auction_unsold" => $"Торги по «{tile}» завершились без ставок.",

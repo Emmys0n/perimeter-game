@@ -73,7 +73,9 @@ map $http_upgrade $perimeter_connection {
 
 [Perimeter release](../.github/workflows/perimeter-release.yml) запускается при каждом пуше в `release`. Для повторного запуска вручную выберите ту же ветку. Джоба `package` собирает архив Unity WebGL и ASP.NET Core, а `deploy` передаёт архив серверу через SSH.
 
-В **Settings → Secrets and variables → Actions → Variables** добавьте переменную репозитория `PERIMETER_UNITY_EDITOR` с путём к исполняемому файлу Unity. Сборку выполняет отдельный Linux x64 runner с меткой `unity-webgl`, активированной Unity **6000.5.8f1**, модулем **Web Build Support** и **.NET 10 SDK**.
+Сборку выполняет macOS runner с меткой `unity-webgl`. Установите **.NET 10 SDK** и Unity **6000.5.8f1** с модулем **Web Build Support**, затем активируйте Unity под тем же пользователем macOS, под которым работает runner. В **Settings → Actions → Runners → New self-hosted runner** выберите macOS и архитектуру Мака. Зарегистрируйте runner с дополнительной меткой `unity-webgl`. GitHub Actions получит отдельную рабочую копию ветки `release`.
+
+При установке Unity через Hub используется стандартный путь `/Applications/Unity/Hub/Editor/6000.5.8f1/Unity.app/Contents/MacOS/Unity`. Для другого пути задайте переменную репозитория `PERIMETER_UNITY_EDITOR` в **Settings → Secrets and variables → Actions → Variables**. Проверьте, что `dotnet` доступен в `PATH` процесса runner.
 
 В **Settings → Environments → production** разрешите выкладку из `release`. Для выкладки сразу после сборки оставьте обязательное ручное подтверждение выключенным. Добавьте переменные окружения:
 

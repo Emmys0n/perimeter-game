@@ -13,7 +13,7 @@ jobs:
   package:
     name: Package WebGL and server
     if: github.ref == 'refs/heads/release'
-    runs-on: [self-hosted, linux, x64, unity-webgl]
+    runs-on: [self-hosted, macOS, unity-webgl]
     timeout-minutes: 45
     steps:
       - name: Check out the selected commit
@@ -25,9 +25,7 @@ jobs:
         shell: bash
         env:
           UNITY_EDITOR: ${{ vars.PERIMETER_UNITY_EDITOR }}
-        run: |
-          : "${UNITY_EDITOR:?Set PERIMETER_UNITY_EDITOR to the Unity executable on the runner}"
-          bash scripts/package-release.sh
+        run: bash scripts/package-release.sh
 
       - name: Upload the package as a workflow artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

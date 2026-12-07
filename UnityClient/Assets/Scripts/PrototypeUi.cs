@@ -35,6 +35,22 @@ namespace Perimeter
             return box;
         }
 
+        public static Texture2D LoadResourceTexture(string path, string name, bool mipmaps = false)
+        {
+            var asset = Resources.Load<TextAsset>(path);
+            if (asset == null) return null;
+
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, mipmaps)
+            {
+                name = name,
+                filterMode = mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            if (ImageConversion.LoadImage(texture, asset.bytes, true)) return texture;
+            Object.Destroy(texture);
+            return null;
+        }
+
         public void FitTexture(RectTransform parent, Texture2D texture, float x, float y, float width, float height)
         {
             var scale = Mathf.Min(width / texture.width, height / texture.height);

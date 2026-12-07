@@ -51,7 +51,7 @@ namespace Perimeter
             if (string.IsNullOrEmpty(style?.image)) return null;
             if (!art.TryGetValue(style.image, out var texture))
             {
-                texture = Resources.Load<Texture2D>("CellSkinArt/" + style.image);
+                texture = LoadResourceTexture("CellSkinArt/" + style.image, style.image);
                 art.Add(style.image, texture);
             }
             return texture;
